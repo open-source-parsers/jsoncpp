@@ -68,6 +68,11 @@ static std::unique_ptr<T> cloneUnique(const std::unique_ptr<T>& p) {
 
 // static
 Value const& Value::nullSingleton() {
+#if defined(__has_cpp_attribute)
+#if __has_cpp_attribute(clang::no_destroy)
+  [[clang::no_destroy]]
+#endif
+#endif
   static Value const nullStatic;
   return nullStatic;
 }
