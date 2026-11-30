@@ -26,6 +26,15 @@ endif()
 
 set_target_properties(jsontestrunner_exe PROPERTIES OUTPUT_NAME jsontestrunner_exe)
 
+if(UNIX)
+    # Non-seekable input must be rejected cleanly, without an invalid allocation.
+    add_test(NAME jsontestrunner_non_seekable_input
+        COMMAND /bin/sh -c
+        "printf '%s' '{ \"value\": 42 }' | '$<TARGET_FILE:jsontestrunner_exe>' --parse-only /dev/stdin; [ \$? -eq 3 ]")
+    set_tests_properties(jsontestrunner_non_seekable_input PROPERTIES
+        PASS_REGULAR_EXPRESSION "Invalid input file: /dev/stdin")
+endif()
+
 if(PYTHONINTERP_FOUND)
     # Run end to end parser/writer tests
     set(TEST_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../test)
