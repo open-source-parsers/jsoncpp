@@ -23,6 +23,7 @@ if(BUILD_SHARED_LIBS)
 elseif(BUILD_OBJECT_LIBS AND NOT BUILD_STATIC_LIBS)
     # Linking to an object target directly requires CMake 3.12.
     target_sources(jsontestrunner_exe PRIVATE $<TARGET_OBJECTS:jsoncpp_object>)
+    target_compile_features(jsontestrunner_exe PRIVATE cxx_std_11)
 else()
     target_link_libraries(jsontestrunner_exe jsoncpp_static)
 endif()
