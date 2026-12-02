@@ -86,14 +86,19 @@ static inline void uintToString(LargestUInt value, char*& current) {
   } while (value != 0);
 }
 
-/** Change ',' to '.' everywhere in buffer.
+/** Change locale-specific decimal point to '.' everywhere in buffer.
  *
  * We had a sophisticated way, but it did not work in WinCE.
  * @see https://github.com/open-source-parsers/jsoncpp/pull/9
  */
 template <typename Iter> Iter fixNumericLocale(Iter begin, Iter end) {
+  auto decimalPoint = getDecimalPoint();
+  if (decimalPoint == '\0' || decimalPoint == '.') {
+    // Fall back to non-locale previous behavior
+    decimalPoint = ',';
+  }
   for (; begin != end; ++begin) {
-    if (*begin == ',') {
+    if (*begin == decimalPoint) {
       *begin = '.';
     }
   }
