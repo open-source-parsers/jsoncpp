@@ -710,6 +710,19 @@ JSONTEST_FIXTURE_LOCAL(ValueTest, strings) {
   // Non-empty string not okay
   JSONTEST_ASSERT(!string1_.isConvertibleTo(Json::nullValue));
 
+  JSONTEST_ASSERT(
+      Json::Value(Json::stringValue).isConvertibleTo(Json::nullValue));
+  JSONTEST_ASSERT(
+      Json::Value(Json::StaticString("")).isConvertibleTo(Json::nullValue));
+  JSONTEST_ASSERT(!Json::Value(Json::StaticString("text"))
+                       .isConvertibleTo(Json::nullValue));
+  JSONTEST_ASSERT(
+      !Json::Value(Json::String(1, '\0')).isConvertibleTo(Json::nullValue));
+  JSONTEST_ASSERT(
+      !Json::Value(Json::String(4096, '\0')).isConvertibleTo(Json::nullValue));
+  JSONTEST_ASSERT(
+      !Json::Value(Json::String(4096, 'x')).isConvertibleTo(Json::nullValue));
+
   // Always okay
   JSONTEST_ASSERT(string1_.isConvertibleTo(Json::stringValue));
 

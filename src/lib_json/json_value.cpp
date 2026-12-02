@@ -883,13 +883,17 @@ bool Value::asBool() const {
 
 bool Value::isConvertibleTo(ValueType other) const {
   switch (other) {
-  case nullValue:
+  case nullValue: {
+    char const* begin = nullptr;
+    char const* end = nullptr;
     return (isNumeric() && asDouble() == 0.0) ||
            (type() == booleanValue && !value_.bool_) ||
-           (type() == stringValue && asString().empty()) ||
+           (type() == stringValue &&
+            (!getString(&begin, &end) || begin == end)) ||
            (type() == arrayValue && value_.map_->empty()) ||
            (type() == objectValue && value_.map_->empty()) ||
            type() == nullValue;
+  }
   case intValue:
     return isInt() ||
            (type() == realValue && InRange(value_.real_, minInt, maxInt)) ||
