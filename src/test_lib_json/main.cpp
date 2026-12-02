@@ -3108,6 +3108,18 @@ JSONTEST_FIXTURE_LOCAL(ReaderTest, parseArray) {
       "* Line 1, Column 12\n  Missing ',' or ']' in array declaration\n");
 }
 
+JSONTEST_FIXTURE_LOCAL(ReaderTest, rejectTrailingCommaAfterEmptyKey) {
+  for (const char* doc :
+       {R"({"":1,})", R"({"a":0,"":1,})", R"({"nested":{"":1,}})",
+        R"({"":1,/*comment*/})", R"({"a":1,})"}) {
+    JSONTEST_ASSERT(!reader->parse(doc, root)) << doc;
+  }
+  for (const char* doc :
+       {"{}", R"({"":1})", R"({"a":0,"":1})", R"({"nested":{"":1}})"}) {
+    JSONTEST_ASSERT(reader->parse(doc, root)) << doc;
+  }
+}
+
 JSONTEST_FIXTURE_LOCAL(ReaderTest, parseString) {
   checkParse(R"([ "\u8a2a" ])");
   checkParse(
@@ -3480,6 +3492,29 @@ JSONTEST_FIXTURE_LOCAL(CharReaderTest, parseTrailingCommaWithComment) {
     JSONTEST_ASSERT_EQUAL(2u, root.size());
     JSONTEST_ASSERT_EQUAL(2, root[1]);
     JSONTEST_ASSERT(root[1].hasComment(Json::commentBefore));
+  }
+}
+
+JSONTEST_FIXTURE_LOCAL(CharReaderTest, trailingCommaAfterEmptyKey) {
+  Json::CharReaderBuilder b;
+  Json::Value root;
+  Json::String errs;
+  for (bool allowTrailingCommas : {false, true}) {
+    b["allowTrailingCommas"] = allowTrailingCommas;
+    CharReaderPtr reader(b.newCharReader());
+    for (const char* doc :
+         {R"({"":1,})", R"({"a":0,"":1,})", R"({"nested":{"":1,}})",
+          R"({"":1,/*comment*/})", R"({"a":1,})"}) {
+      bool ok = reader->parse(doc, doc + std::strlen(doc), &root, &errs);
+      JSONTEST_ASSERT_EQUAL(allowTrailingCommas, ok) << doc;
+      JSONTEST_ASSERT_EQUAL(allowTrailingCommas, errs.empty()) << doc;
+    }
+    for (const char* doc :
+         {"{}", R"({"":1})", R"({"a":0,"":1})", R"({"nested":{"":1}})"}) {
+      JSONTEST_ASSERT(reader->parse(doc, doc + std::strlen(doc), &root, &errs))
+          << doc;
+      JSONTEST_ASSERT(errs.empty()) << doc;
+    }
   }
 }
 
