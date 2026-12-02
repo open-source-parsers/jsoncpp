@@ -1259,10 +1259,12 @@ bool Value::insert(ArrayIndex index, Value&& newValue) {
   if (index > length) {
     return false;
   }
+  // Preserve newValue in case it refers to an element that will be shifted.
+  Value value(std::move(newValue));
   for (ArrayIndex i = length; i > index; i--) {
     (*this)[i] = std::move((*this)[i - 1]);
   }
-  (*this)[index] = std::move(newValue);
+  (*this)[index] = std::move(value);
   return true;
 }
 
