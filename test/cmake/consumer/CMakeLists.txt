@@ -1,4 +1,11 @@
 cmake_minimum_required(VERSION 3.10)
+
+# Match the MSVC runtime library used to build jsoncpp when it was compiled with
+# JSONCPP_STATIC_WINDOWS_RUNTIME, otherwise linking fails with LNK2038.
+if(JSONCPP_STATIC_WINDOWS_RUNTIME)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
 project(jsoncpp_package_consumer CXX)
 
 find_package(jsoncpp REQUIRED)
