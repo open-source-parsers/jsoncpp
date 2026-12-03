@@ -2915,6 +2915,26 @@ JSONTEST_FIXTURE_LOCAL(StreamWriterTest, quotedStringHonorsLength) {
   JSONTEST_ASSERT_STRING_EQUAL("\"\"", Json::valueToQuotedString("abc", 0));
 }
 
+JSONTEST_FIXTURE_LOCAL(StreamWriterTest, objectMemberNames) {
+  Json::StreamWriterBuilder b;
+  b["indentation"] = "";
+  Json::Value root(Json::objectValue);
+  JSONTEST_ASSERT_STRING_EQUAL("{}", Json::writeString(b, root));
+
+  root[""] = 0;
+  root[Json::String("a\0b", 3)] = 1;
+  root["quote\""] = 2;
+  root["\xc3\xa9"] = 3;
+  JSONTEST_ASSERT_STRING_EQUAL(
+      "{\"\":0,\"a\\u0000b\":1,\"quote\\\"\":2,\"\\u00e9\":3}",
+      Json::writeString(b, root));
+
+  b["emitUTF8"] = true;
+  JSONTEST_ASSERT_STRING_EQUAL(
+      "{\"\":0,\"a\\u0000b\":1,\"quote\\\"\":2,\"\xc3\xa9\":3}",
+      Json::writeString(b, root));
+}
+
 JSONTEST_FIXTURE_LOCAL(StreamWriterTest, unicode) {
   // Create a Json value containing UTF-8 string with some chars that need
   // escape (tab,newline).

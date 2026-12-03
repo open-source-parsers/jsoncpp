@@ -914,22 +914,23 @@ void BuiltStyledStreamWriter::writeValue(Value const& value) {
     writeArrayValue(value);
     break;
   case objectValue: {
-    Value::Members members(value.getMemberNames());
-    if (members.empty())
+    if (value.empty())
       pushValue("{}");
     else {
       writeWithIndent("{");
       indent();
-      auto it = members.begin();
+      auto it = value.begin();
+      const auto end = value.end();
       for (;;) {
-        String const& name = *it;
-        Value const& childValue = value[name];
+        char const* nameEnd = nullptr;
+        char const* name = it.memberName(&nameEnd);
+        Value const& childValue = *it;
         writeCommentBeforeValue(childValue);
-        writeWithIndent(
-            valueToQuotedStringN(name.data(), name.length(), emitUTF8_));
+        writeWithIndent(valueToQuotedStringN(
+            name, static_cast<size_t>(nameEnd - name), emitUTF8_));
         *sout_ << colonSymbol_;
         writeValue(childValue);
-        if (++it == members.end()) {
+        if (++it == end) {
           writeCommentAfterValueOnSameLine(childValue);
           break;
         }
