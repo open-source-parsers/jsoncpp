@@ -200,6 +200,19 @@ endif()
 # Build the different applications
 add_subdirectory(src)
 
+# Verify the installed CMake package exposes usable namespaced targets.
+# cmake --install requires CMake 3.15, so the test is skipped on older versions.
+if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.15 AND JSONCPP_WITH_TESTS AND JSONCPP_WITH_CMAKE_PACKAGE AND JSONCPP_WITH_INSTALL AND NOT CMAKE_CROSSCOMPILING)
+    add_test(NAME jsoncpp_cmake_package_namespaced_targets
+        COMMAND ${CMAKE_COMMAND}
+            "-DJSONCPP_BUILD_DIR=${CMAKE_BINARY_DIR}"
+            "-DJSONCPP_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+            "-DEXPECT_SHARED_LIBS=${BUILD_SHARED_LIBS}"
+            "-DEXPECT_STATIC_LIBS=${BUILD_STATIC_LIBS}"
+            "-DJSONCPP_STATIC_WINDOWS_RUNTIME=${JSONCPP_STATIC_WINDOWS_RUNTIME}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/test/cmake/verify_package_namespaced_targets.cmake")
+endif()
+
 #install the includes
 add_subdirectory(include)
 
