@@ -3677,6 +3677,35 @@ JSONTEST_FIXTURE_LOCAL(CharReaderTest, testOperator) {
   JSONTEST_ASSERT_EQUAL("value", root["property"]);
 }
 
+JSONTEST_FIXTURE_LOCAL(CharReaderTest, testOperatorOnError) {
+  // A malformed document must not abort the process when exceptions are
+  // disabled: operator>> used to call throwRuntimeError unconditionally,
+  // which prints and aborts in that configuration. This is the same abort
+  // #1710 fixed in OurReader::readValue, but for the stream operator.
+#if JSON_USE_EXCEPTION
+  {
+    std::istringstream iss("{invalid json");
+    Json::Value root;
+    JSONTEST_ASSERT_THROWS(iss >> root);
+  }
+#else
+  {
+    std::istringstream iss("{invalid json");
+    Json::Value root;
+    iss >> root;
+    JSONTEST_ASSERT(iss.fail());
+  }
+#endif
+  // A valid document still parses in both configurations.
+  {
+    const std::string styled = R"({ "property" : "value" })";
+    std::istringstream iss(styled);
+    Json::Value root;
+    iss >> root;
+    JSONTEST_ASSERT_EQUAL("value", root["property"]);
+  }
+}
+
 struct CharReaderStrictModeTest : JsonTest::TestCase {};
 
 JSONTEST_FIXTURE_LOCAL(CharReaderStrictModeTest, dupKeys) {
