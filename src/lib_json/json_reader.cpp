@@ -2064,7 +2064,13 @@ IStream& operator>>(IStream& sin, Value& root) {
   String errs;
   bool ok = parseFromStream(b, sin, &root, &errs);
   if (!ok) {
+#if JSON_USE_EXCEPTION
     throwRuntimeError(errs);
+#else
+    // throwRuntimeError aborts. Don't abort here: report the parse
+    // failure through the stream, like any other input failure.
+    sin.setstate(std::ios::failbit);
+#endif
   }
   return sin;
 }
