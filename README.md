@@ -58,7 +58,7 @@ After installing JsonCpp, choose the installed library explicitly when your
 project needs a particular linkage:
 
 ```cmake
-find_package(JsonCpp CONFIG REQUIRED)
+find_package(jsoncpp CONFIG REQUIRED)
 target_link_libraries(my_app PRIVATE JsonCpp::JsonCppShared) # shared library
 # Or: target_link_libraries(my_app PRIVATE JsonCpp::JsonCppStatic)
 ```

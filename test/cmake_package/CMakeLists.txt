@@ -2,10 +2,20 @@ cmake_minimum_required(VERSION 3.15)
 project(jsoncpp_package_consumer LANGUAGES CXX)
 enable_testing()
 
-find_package(JsonCpp CONFIG REQUIRED)
+find_package(jsoncpp CONFIG REQUIRED)
 
 if(NOT TARGET JsonCpp::JsonCpp)
     message(FATAL_ERROR "The compatibility target is missing")
+endif()
+
+get_target_property(default_link JsonCpp::JsonCpp INTERFACE_LINK_LIBRARIES)
+if(EXPECT_Static)
+    set(expected_default JsonCpp::JsonCppStatic)
+else()
+    set(expected_default JsonCpp::JsonCppShared)
+endif()
+if(NOT default_link STREQUAL expected_default)
+    message(FATAL_ERROR "Unexpected default target: ${default_link}")
 endif()
 
 add_executable(consumer_default main.cpp)
