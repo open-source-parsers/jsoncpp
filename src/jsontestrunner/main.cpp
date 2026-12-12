@@ -124,6 +124,16 @@ static void printValueTree(FILE* fout, Json::Value& value,
   }
 }
 
+static int closeOutputFile(FILE* file, const Json::String& path) {
+  // Buffered writes can fail during close even if earlier writes succeeded.
+  const bool writeFailed = ferror(file) != 0;
+  if (fclose(file) != 0 || writeFailed) {
+    std::cerr << "Failed to write output file: " << path << std::endl;
+    return 2;
+  }
+  return 0;
+}
+
 static int parseAndSaveValueTree(const Json::String& input,
                                  const Json::String& actual,
                                  const Json::String& kind,
@@ -170,7 +180,7 @@ static int parseAndSaveValueTree(const Json::String& input,
       return 2;
     }
     printValueTree(factual, *root);
-    fclose(factual);
+    return closeOutputFile(factual, actual);
   }
   return 0;
 }
@@ -204,8 +214,7 @@ static int rewriteValueTree(const Json::String& rewritePath,
     return 2;
   }
   fprintf(fout, "%s\n", rewrite->c_str());
-  fclose(fout);
-  return 0;
+  return closeOutputFile(fout, rewritePath);
 }
 
 static Json::String removeSuffix(const Json::String& path,
