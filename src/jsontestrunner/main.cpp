@@ -53,20 +53,20 @@ static Json::String normalizeFloatingPointStr(double value) {
 }
 
 static Json::String readInputTestFile(const char* path) {
-  FILE* file = fopen(path, "rb");
+  std::unique_ptr<FILE, decltype(&fclose)> file(fopen(path, "rb"), &fclose);
   if (!file)
     return "";
-  fseek(file, 0, SEEK_END);
-  auto const size = ftell(file);
+  if (fseek(file.get(), 0, SEEK_END) != 0)
+    return "";
+  auto const size = ftell(file.get());
+  if (size < 0 || fseek(file.get(), 0, SEEK_SET) != 0)
+    return "";
   auto const usize = static_cast<size_t>(size);
-  fseek(file, 0, SEEK_SET);
-  auto buffer = new char[size + 1];
-  buffer[size] = 0;
+  std::unique_ptr<char[]> buffer(new char[usize + 1]);
+  buffer[usize] = 0;
   Json::String text;
-  if (fread(buffer, 1, usize, file) == usize)
-    text = buffer;
-  fclose(file);
-  delete[] buffer;
+  if (fread(buffer.get(), 1, usize, file.get()) == usize)
+    text = buffer.get();
   return text;
 }
 
