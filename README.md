@@ -52,6 +52,21 @@ Major versions maintain binary compatibility. Critical security fixes are accept
 > [!NOTE]
 > Package manager ports (vcpkg, Conan, etc.) are community-maintained. Please report outdated versions or missing generators to their respective repositories.
 
+### CMake
+
+After installing JsonCpp, choose the installed library explicitly when your
+project needs a particular linkage:
+
+```cmake
+find_package(JsonCpp CONFIG REQUIRED)
+target_link_libraries(my_app PRIVATE JsonCpp::JsonCppShared) # shared library
+# Or: target_link_libraries(my_app PRIVATE JsonCpp::JsonCppStatic)
+```
+
+Only targets for libraries included in the installation are available.
+`JsonCpp::JsonCpp` remains available for compatibility and continues to choose
+the static library when both variants are installed.
+
 ### Meson
 
 ```sh
