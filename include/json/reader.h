@@ -397,6 +397,9 @@ public:
 };
 
 /** Consume entire stream and use its begin/end.
+ * If failbit or badbit is already set, return false without consuming
+ * input or modifying root.
+ *
  * Someday we might have a real StreamReader, but for now this
  * is convenient.
  */
