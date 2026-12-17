@@ -3450,6 +3450,39 @@ JSONTEST_FIXTURE_LOCAL(CharReaderTest, parseComment) {
   }
 }
 
+JSONTEST_FIXTURE_LOCAL(CharReaderTest,
+                       parseTrailingCommaAfterEmptyKeyInStrictMode) {
+  // Regression test for #1753: an empty last key must not make a trailing
+  // comma look like the end of an empty object.
+  Json::Value root;
+  Json::String errs;
+  {
+    Json::CharReaderBuilder b;
+    Json::CharReaderBuilder::strictMode(&b.settings_);
+    CharReaderPtr reader(b.newCharReader());
+    for (const char* doc : {"{\"\":0,}", "{\"a\":1,\"\":0,}"}) {
+      bool ok = reader->parse(doc, doc + std::strlen(doc), &root, &errs);
+      JSONTEST_ASSERT(!ok);
+    }
+    for (const char* doc : {"{}", "{\"\":0}"}) {
+      bool ok = reader->parse(doc, doc + std::strlen(doc), &root, &errs);
+      JSONTEST_ASSERT(ok);
+    }
+  }
+  {
+    // Trailing commas are allowed by default, empty key or not.
+    Json::CharReaderBuilder b;
+    CharReaderPtr reader(b.newCharReader());
+    char const doc[] = "{\"\":0,}";
+    bool ok = reader->parse(doc, doc + std::strlen(doc), &root, &errs);
+    JSONTEST_ASSERT(ok);
+  }
+  {
+    Json::Reader reader;
+    JSONTEST_ASSERT(!reader.parse("{\"\":0,}", root));
+  }
+}
+
 JSONTEST_FIXTURE_LOCAL(CharReaderTest, parseTrailingCommaWithComment) {
   // Regression test for #1500: trailing commas and comments are both allowed by
   // default, so they must compose -- a comment between a trailing comma and the

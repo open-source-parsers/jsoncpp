@@ -436,9 +436,11 @@ bool Reader::readObject(Token& token) {
   Value init(objectValue);
   currentValue().swapPayload(init);
   currentValue().setOffsetStart(token.start_ - begin_);
+  bool first = true;
   while (readTokenSkippingComments(tokenName)) {
-    if (tokenName.type_ == tokenObjectEnd && name.empty()) // empty object
+    if (tokenName.type_ == tokenObjectEnd && first) // empty object
       return true;
+    first = false;
     name.clear();
     if (tokenName.type_ == tokenString) {
       if (!decodeString(tokenName, name))
@@ -1475,11 +1477,13 @@ bool OurReader::readObject(Token& token) {
   Value init(objectValue);
   currentValue().swapPayload(init);
   currentValue().setOffsetStart(token.start_ - begin_);
+  bool first = true;
   while (readTokenSkippingComments(tokenName)) {
     if (tokenName.type_ == tokenObjectEnd &&
-        (name.empty() ||
+        (first ||
          features_.allowTrailingCommas_)) // empty object or trailing comma
       return true;
+    first = false;
     name.clear();
     if (tokenName.type_ == tokenString) {
       if (!decodeString(tokenName, name))
