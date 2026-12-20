@@ -3126,6 +3126,16 @@ JSONTEST_FIXTURE_LOCAL(ReaderTest, parseString) {
              "  expecting another \\u token to begin the "
              "second half of a unicode surrogate pair\n"
              "See Line 1, Column 12 for detail.\n");
+  // The second half of a surrogate pair must be a low surrogate;
+  // anything else used to be masked into a different character.
+  checkParse(R"([ "\ud801\u0041" ])",
+             {{2, 16,
+               "expecting a low surrogate (\\uDC00-\\uDFFF) as the second "
+               "half of a unicode surrogate pair"}});
+  checkParse(R"([ "\udc00" ])",
+             {{2, 10,
+               "unexpected low surrogate without a preceding high "
+               "surrogate in unicode escape sequence"}});
   checkParse(R"([ "\ua3t@" ])",
              {{2, 10,
                "Bad unicode escape sequence in string: "
@@ -3386,6 +3396,18 @@ JSONTEST_FIXTURE_LOCAL(CharReaderTest, parseString) {
                             "  expecting another \\u token to begin the "
                             "second half of a unicode surrogate pair\n"
                             "See Line 1, Column 12 for detail.\n");
+  }
+  {
+    // "\u0041" is not a low surrogate: this used to parse as U+10041.
+    char const doc[] = R"([ "\uD801\u0041" ])";
+    bool ok = reader->parse(doc, doc + std::strlen(doc), &root, &errs);
+    JSONTEST_ASSERT(!ok);
+  }
+  {
+    // A lone low surrogate used to be encoded as invalid UTF-8.
+    char const doc[] = R"([ "\uDC00" ])";
+    bool ok = reader->parse(doc, doc + std::strlen(doc), &root, &errs);
+    JSONTEST_ASSERT(!ok);
   }
   {
     char const doc[] = R"([ "\ua3t@" ])";
