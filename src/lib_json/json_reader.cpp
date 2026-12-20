@@ -678,7 +678,8 @@ bool Reader::decodeUnicodeCodePoint(Token& token, Location& current,
     if (*(current++) == '\\' && *(current++) == 'u') {
       unsigned int surrogatePair;
       if (decodeUnicodeEscapeSequence(token, current, end, surrogatePair)) {
-        if (surrogatePair < 0xDC00 || surrogatePair > 0xDFFF)
+        if (features_.rejectInvalidSurrogates_ &&
+            (surrogatePair < 0xDC00 || surrogatePair > 0xDFFF))
           return addError("expecting a low surrogate (\\uDC00-\\uDFFF) as "
                           "the second half of a unicode surrogate pair",
                           token, current);
@@ -689,7 +690,8 @@ bool Reader::decodeUnicodeCodePoint(Token& token, Location& current,
       return addError("expecting another \\u token to begin the second half of "
                       "a unicode surrogate pair",
                       token, current);
-  } else if (unicode >= 0xDC00 && unicode <= 0xDFFF) {
+  } else if (features_.rejectInvalidSurrogates_ && unicode >= 0xDC00 &&
+             unicode <= 0xDFFF) {
     return addError("unexpected low surrogate without a preceding high "
                     "surrogate in unicode escape sequence",
                     token, current);
@@ -870,6 +872,7 @@ public:
   bool rejectDupKeys_;
   bool allowSpecialFloats_;
   bool skipBom_;
+  bool rejectInvalidSurrogates_;
   size_t stackLimit_;
 }; // OurFeatures
 
@@ -1777,7 +1780,8 @@ bool OurReader::decodeUnicodeCodePoint(Token& token, Location& current,
     if (*(current++) == '\\' && *(current++) == 'u') {
       unsigned int surrogatePair;
       if (decodeUnicodeEscapeSequence(token, current, end, surrogatePair)) {
-        if (surrogatePair < 0xDC00 || surrogatePair > 0xDFFF)
+        if (features_.rejectInvalidSurrogates_ &&
+            (surrogatePair < 0xDC00 || surrogatePair > 0xDFFF))
           return addError("expecting a low surrogate (\\uDC00-\\uDFFF) as "
                           "the second half of a unicode surrogate pair",
                           token, current);
@@ -1788,7 +1792,8 @@ bool OurReader::decodeUnicodeCodePoint(Token& token, Location& current,
       return addError("expecting another \\u token to begin the second half of "
                       "a unicode surrogate pair",
                       token, current);
-  } else if (unicode >= 0xDC00 && unicode <= 0xDFFF) {
+  } else if (features_.rejectInvalidSurrogates_ && unicode >= 0xDC00 &&
+             unicode <= 0xDFFF) {
     return addError("unexpected low surrogate without a preceding high "
                     "surrogate in unicode escape sequence",
                     token, current);
@@ -1967,6 +1972,8 @@ CharReader* CharReaderBuilder::newCharReader() const {
   features.rejectDupKeys_ = settings_["rejectDupKeys"].asBool();
   features.allowSpecialFloats_ = settings_["allowSpecialFloats"].asBool();
   features.skipBom_ = settings_["skipBom"].asBool();
+  features.rejectInvalidSurrogates_ =
+      settings_["rejectInvalidSurrogates"].asBool();
   return new OurCharReader(collectComments, features);
 }
 
@@ -1984,6 +1991,7 @@ bool CharReaderBuilder::validate(Json::Value* invalid) const {
       "rejectDupKeys",
       "allowSpecialFloats",
       "skipBom",
+      "rejectInvalidSurrogates",
   };
   for (auto si = settings_.begin(); si != settings_.end(); ++si) {
     auto key = si.name();
@@ -2014,6 +2022,7 @@ void CharReaderBuilder::strictMode(Json::Value* settings) {
   (*settings)["rejectDupKeys"] = true;
   (*settings)["allowSpecialFloats"] = false;
   (*settings)["skipBom"] = true;
+  (*settings)["rejectInvalidSurrogates"] = true;
   //! [CharReaderBuilderStrictMode]
 }
 // static
@@ -2031,6 +2040,7 @@ void CharReaderBuilder::setDefaults(Json::Value* settings) {
   (*settings)["rejectDupKeys"] = false;
   (*settings)["allowSpecialFloats"] = false;
   (*settings)["skipBom"] = true;
+  (*settings)["rejectInvalidSurrogates"] = true;
   //! [CharReaderBuilderDefaults]
 }
 // static
@@ -2047,6 +2057,7 @@ void CharReaderBuilder::ecma404Mode(Json::Value* settings) {
   (*settings)["rejectDupKeys"] = false;
   (*settings)["allowSpecialFloats"] = false;
   (*settings)["skipBom"] = false;
+  (*settings)["rejectInvalidSurrogates"] = false;
   //! [CharReaderBuilderECMA404Mode]
 }
 

@@ -3410,6 +3410,18 @@ JSONTEST_FIXTURE_LOCAL(CharReaderTest, parseString) {
     JSONTEST_ASSERT(!ok);
   }
   {
+    // ECMA-404 allows any \uXXXX escape, so ecma404Mode accepts the
+    // invalid surrogates that the default mode rejects.
+    Json::CharReaderBuilder ecmaBuilder;
+    Json::CharReaderBuilder::ecma404Mode(&ecmaBuilder.settings_);
+    JSONTEST_ASSERT(ecmaBuilder.validate(nullptr));
+    CharReaderPtr ecmaReader(ecmaBuilder.newCharReader());
+    for (char const* doc : {R"([ "\uD801\u0041" ])", R"([ "\uDC00" ])"}) {
+      bool ok = ecmaReader->parse(doc, doc + std::strlen(doc), &root, &errs);
+      JSONTEST_ASSERT(ok);
+    }
+  }
+  {
     char const doc[] = R"([ "\ua3t@" ])";
     bool ok = reader->parse(doc, doc + std::strlen(doc), &root, &errs);
     JSONTEST_ASSERT(!ok);

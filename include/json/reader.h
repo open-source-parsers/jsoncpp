@@ -355,6 +355,12 @@ public:
    * - `"skipBom": false or true`
    *   - If true, if the input starts with the Unicode byte order mark (BOM),
    *     it is skipped.
+   * - `"rejectInvalidSurrogates": false or true`
+   *   - If true, `parse()` returns false when a string contains an invalid
+   *     unicode surrogate escape: a high surrogate not followed by a low
+   *     surrogate, or a low surrogate with no preceding high surrogate.
+   *     If false, such escapes are accepted as in earlier releases (the
+   *     ECMA-404 grammar allows any `\uXXXX` escape).
    *
    * You can examine `settings_` yourself to see the defaults. You can also
    * write and read them just like any JSON Value.

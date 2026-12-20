@@ -53,6 +53,10 @@ public:
 
   /// \c true if numeric object key are allowed. Default: \c false.
   bool allowNumericKeys_{false};
+
+  /// \c true if invalid unicode surrogate escapes are rejected.
+  /// Default: \c true.
+  bool rejectInvalidSurrogates_{true};
 };
 
 } // namespace Json
