@@ -258,6 +258,9 @@ JSONCPP_NORETURN void throwLogicError(String const& msg) {
 // //////////////////////////////////////////////////////////////////
 // //////////////////////////////////////////////////////////////////
 
+/// \cond
+// CZString is a private implementation detail of Value; hide it from doxygen.
+
 // Notes: policy_ indicates if the string was allocated when
 // a string is stored.
 
@@ -317,8 +320,11 @@ void Value::CZString::swap(CZString& other) {
 }
 
 Value::CZString& Value::CZString::operator=(const CZString& other) {
-  cstr_ = other.cstr_;
-  index_ = other.index_;
+  // Copy-and-swap so a duplicate-policy buffer is deep-copied and the old one
+  // released once. The prior shallow copy aliased other.cstr_, double-freeing
+  // an owned string and leaking the overwritten one.
+  CZString temp(other);
+  swap(temp);
   return *this;
 }
 
@@ -378,6 +384,7 @@ unsigned Value::CZString::length() const { return storage_.length_; }
 bool Value::CZString::isStaticString() const {
   return storage_.policy_ == noDuplication;
 }
+/// \endcond
 
 // //////////////////////////////////////////////////////////////////
 // //////////////////////////////////////////////////////////////////
@@ -648,8 +655,9 @@ const char* Value::asCString() const {
 
 #if JSONCPP_USE_SECURE_MEMORY
 unsigned Value::getCStringLength() const {
-  JSON_ASSERT_MESSAGE(type() == stringValue,
-                      "in Json::Value::asCString(): requires stringValue");
+  JSON_ASSERT_MESSAGE(
+      type() == stringValue,
+      "in Json::Value::getCStringLength(): requires stringValue");
   if (value_.string_ == 0)
     return 0;
   unsigned this_len;
@@ -1031,6 +1039,7 @@ const Value& Value::operator[](int index) const {
 void Value::initBasic(ValueType type, bool allocated) {
   setType(type);
   setIsAllocated(allocated);
+  memset(&value_, 0, sizeof(value_));
   comments_ = Comments{};
   start_ = 0;
   limit_ = 0;
@@ -1303,7 +1312,13 @@ void Value::removeMember(const char* key) {
   CZString actualKey(key, unsigned(strlen(key)), CZString::noDuplication);
   value_.map_->erase(actualKey);
 }
-void Value::removeMember(const String& key) { removeMember(key.c_str()); }
+void Value::removeMember(const String& key) {
+  JSON_ASSERT_MESSAGE(
+      type() == nullValue || type() == objectValue,
+      "in Json::Value::removeMember(): requires objectValue, but found "
+          << valueTypeToString(type()));
+  removeMember(key, nullptr);
+}
 
 bool Value::removeIndex(ArrayIndex index, Value* removed) {
   if (type() != arrayValue) {
