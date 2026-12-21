@@ -1039,6 +1039,7 @@ const Value& Value::operator[](int index) const {
 void Value::initBasic(ValueType type, bool allocated) {
   setType(type);
   setIsAllocated(allocated);
+  memset(&value_, 0, sizeof(value_));
   comments_ = Comments{};
   start_ = 0;
   limit_ = 0;
