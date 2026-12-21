@@ -695,6 +695,43 @@ JSONTEST_FIXTURE_LOCAL(ValueTest, null) {
   JSONTEST_ASSERT_EQUAL(!object1_, false);
 }
 
+JSONTEST_FIXTURE_LOCAL(ValueTest, insertMovedValueFromSameArray) {
+  const struct {
+    Json::ArrayIndex source;
+    Json::ArrayIndex index;
+    const char* expected[4];
+  } cases[] = {
+      {0, 0, {"a", nullptr, "b", "c"}}, {1, 0, {"b", "a", nullptr, "c"}},
+      {2, 0, {"c", "a", "b", nullptr}}, {0, 1, {nullptr, "a", "b", "c"}},
+      {1, 1, {"a", "b", nullptr, "c"}}, {2, 1, {"a", "c", "b", nullptr}},
+      {0, 2, {nullptr, "b", "a", "c"}}, {1, 2, {"a", nullptr, "b", "c"}},
+      {2, 2, {"a", "b", "c", nullptr}}, {0, 3, {nullptr, "b", "c", "a"}},
+      {1, 3, {"a", nullptr, "c", "b"}}, {2, 3, {"a", "b", nullptr, "c"}},
+  };
+  for (const auto& c : cases) {
+    Json::Value array(Json::arrayValue);
+    array.append("a");
+    array.append("b");
+    array.append("c");
+    Json::Value expected(Json::arrayValue);
+    for (const char* value : c.expected) {
+      expected.append(value ? Json::Value(value) : Json::Value{});
+    }
+    JSONTEST_ASSERT(array.insert(c.index, std::move(array[c.source])));
+    JSONTEST_ASSERT(expected == array)
+        << "source: " << c.source << ", index: " << c.index
+        << "\nExpected: " << expected << "\nActual: " << array;
+  }
+}
+
+JSONTEST_FIXTURE_LOCAL(ValueTest, insertInvalidIndexPreservesMovedValue) {
+  Json::Value array(Json::arrayValue);
+  array.append("a");
+  JSONTEST_ASSERT(!array.insert(2, std::move(array[0])));
+  JSONTEST_ASSERT_EQUAL(1u, array.size());
+  JSONTEST_ASSERT_EQUAL("a", array[0]);
+}
+
 JSONTEST_FIXTURE_LOCAL(ValueTest, strings) {
   JSONTEST_ASSERT_EQUAL(Json::stringValue, string1_.type());
 
