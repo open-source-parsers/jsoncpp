@@ -122,8 +122,8 @@ bool Reader::parse(const char* beginDoc, const char* endDoc, Value& root,
       // Set error location to start of doc, ideally should be first token found
       // in doc
       token.type_ = tokenError;
-      token.start_ = beginDoc;
-      token.end_ = endDoc;
+      token.start_ = begin_;
+      token.end_ = end_;
       addError(
           "A valid JSON document must be either an array or an object value.",
           token);
@@ -992,6 +992,7 @@ private:
 // CharReaderTest/parseCommentsAfterValueScansLinearly). thread_local so it
 // never races during concurrent parsing; the increment is negligible and only
 // runs while parsing comments. Not part of the supported public API.
+JSON_API size_t& newlineScanByteCountForTesting();
 JSON_API size_t& newlineScanByteCountForTesting() {
   static thread_local size_t count = 0;
   return count;
@@ -1040,8 +1041,8 @@ bool OurReader::parse(const char* beginDoc, const char* endDoc, Value& root,
       // Set error location to start of doc, ideally should be first token found
       // in doc
       token.type_ = tokenError;
-      token.start_ = beginDoc;
-      token.end_ = endDoc;
+      token.start_ = begin_;
+      token.end_ = end_;
       addError(
           "A valid JSON document must be either an array or an object value.",
           token);
@@ -1052,10 +1053,18 @@ bool OurReader::parse(const char* beginDoc, const char* endDoc, Value& root,
 }
 
 bool OurReader::readValue() {
-  //  To preserve the old behaviour we cast size_t to int.
-  if (nodes_.size() > features_.stackLimit_)
-    throwRuntimeError("Exceeded stackLimit in readValue().");
   Token token;
+  if (nodes_.size() > features_.stackLimit_) {
+    // Exceeding the nesting limit is a parse failure, not a crash: report it
+    // through the error collection instead of throwing, so that parsing
+    // overly deep input returns false with a message rather than aborting
+    // the process when the exception is not caught.
+    token.start_ = current_;
+    token.end_ = current_;
+    token.type_ = tokenError;
+    return addError(
+        "Exceeded stackLimit for nested object and/or array values.", token);
+  }
   readTokenSkippingComments(token);
   bool successful = true;
 

@@ -208,14 +208,27 @@ void ValueTest::runCZStringTests() {
   // This verifies we don't leak "other" (if fixed) and correctly take "param"
   str5 = std::move(str3);
   JSONTEST_ASSERT_STRING_EQUAL(str5.data(), "param");
+
+  // 7. Copy Assignment (String)
+  // Copy-assign one owning string over another. The source must remain valid
+  // (deep copy) and the destination's old buffer must be released once, with no
+  // double free of the shared buffer at scope exit.
+  Json::Value::CZString str6("alpha", 5,
+                             Json::Value::CZString::duplicateOnCopy);
+  Json::Value::CZString str7((str6)); // owning "alpha"
+  Json::Value::CZString str8("beta", 4, Json::Value::CZString::duplicateOnCopy);
+  Json::Value::CZString str9((str8)); // owning "beta"
+  str9 = str7;
+  JSONTEST_ASSERT_STRING_EQUAL(str9.data(), "alpha");
+  JSONTEST_ASSERT_STRING_EQUAL(str7.data(), "alpha");
 }
 
 JSONTEST_FIXTURE_LOCAL(ValueTest, CZStringCoverage) { runCZStringTests(); }
 
 JSONTEST_FIXTURE_LOCAL(ValueTest, checkNormalizeFloatingPointStr) {
   struct TestData {
-    std::string in;
-    std::string out;
+    Json::String in;
+    Json::String out;
   } const testData[] = {
       {"0.0", "0.0"},
       {"0e0", "0e0"},
@@ -295,7 +308,7 @@ JSONTEST_FIXTURE_LOCAL(ValueTest, objects) {
   JSONTEST_ASSERT(foundId != nullptr);
   JSONTEST_ASSERT_EQUAL(Json::Value(1234), *foundId);
 
-  const std::string stringIdKey = "id";
+  const Json::String stringIdKey = "id";
   const Json::Value* stringFoundId = object1_.find(stringIdKey);
   JSONTEST_ASSERT(stringFoundId != nullptr);
   JSONTEST_ASSERT_EQUAL(Json::Value(1234), *stringFoundId);
@@ -305,7 +318,7 @@ JSONTEST_FIXTURE_LOCAL(ValueTest, objects) {
       object1_.find(unknownIdKey, unknownIdKey + strlen(unknownIdKey));
   JSONTEST_ASSERT_EQUAL(nullptr, foundUnknownId);
 
-  const std::string stringUnknownIdKey = "unknown id";
+  const Json::String stringUnknownIdKey = "unknown id";
   const Json::Value* stringFoundUnknownId = object1_.find(stringUnknownIdKey);
   JSONTEST_ASSERT_EQUAL(nullptr, stringFoundUnknownId);
 
@@ -357,7 +370,7 @@ JSONTEST_FIXTURE_LOCAL(ValueTest, objects) {
 
   const Json::Value* stringFound = object2_.findString("string");
   JSONTEST_ASSERT(stringFound != nullptr);
-  JSONTEST_ASSERT_EQUAL(std::string{"string"}, *stringFound);
+  JSONTEST_ASSERT_EQUAL(Json::String{"string"}, *stringFound);
   JSONTEST_ASSERT(object3_.findString("string") == nullptr);
 
   const Json::Value* arrayFound = object2_.findArray("array");
@@ -467,6 +480,7 @@ JSONTEST_FIXTURE_LOCAL(ValueTest, arrays) {
   JSONTEST_ASSERT_EQUAL(Json::Value(17), got);
   JSONTEST_ASSERT_EQUAL(false, array1_.removeIndex(2, &got)); // gone now
 }
+
 JSONTEST_FIXTURE_LOCAL(ValueTest, resizeArray) {
   Json::Value array;
   {
@@ -1932,6 +1946,9 @@ JSONTEST_FIXTURE_LOCAL(ValueTest, typeChecksThrowExceptions) {
   JSONTEST_ASSERT_THROWS(intVal.removeMember("test"));
   JSONTEST_ASSERT_THROWS(strVal.removeMember("test"));
   JSONTEST_ASSERT_THROWS(arrVal.removeMember("test"));
+  JSONTEST_ASSERT_THROWS(intVal.removeMember(Json::String("test")));
+  JSONTEST_ASSERT_THROWS(strVal.removeMember(Json::String("test")));
+  JSONTEST_ASSERT_THROWS(arrVal.removeMember(Json::String("test")));
 
   JSONTEST_ASSERT_THROWS(intVal.getMemberNames());
   JSONTEST_ASSERT_THROWS(strVal.getMemberNames());
@@ -2027,9 +2044,9 @@ JSONTEST_FIXTURE_LOCAL(ValueTest, StaticString) {
 
 JSONTEST_FIXTURE_LOCAL(ValueTest, WideString) {
   // https://github.com/open-source-parsers/jsoncpp/issues/756
-  const std::string uni =
+  const Json::String uni =
       reinterpret_cast<const char*>(u8"\u5f0f\uff0c\u8fdb"); // "式，进"
-  std::string styled;
+  Json::String styled;
   {
     Json::Value v;
     v["abc"] = uni;
@@ -2038,7 +2055,7 @@ JSONTEST_FIXTURE_LOCAL(ValueTest, WideString) {
   Json::Value root;
   {
     JSONCPP_STRING errs;
-    std::istringstream iss(styled);
+    Json::IStringStream iss(styled);
     bool ok = parseFromStream(Json::CharReaderBuilder(), iss, &root, &errs);
     JSONTEST_ASSERT(ok);
     if (!ok) {
@@ -2144,6 +2161,44 @@ JSONTEST_FIXTURE_LOCAL(ValueTest, zeroesInKeys) {
     JSONTEST_ASSERT_STRING_EQUAL(
         "", root.get(binary, Json::Value::nullSingleton()).asString());
   }
+}
+
+JSONTEST_FIXTURE_LOCAL(ValueTest, removeMemberWithEmbeddedNull) {
+  const Json::String keys[] = {Json::String("\0ab", 3), Json::String("a\0b", 3),
+                               Json::String("ab\0", 3)};
+  for (const auto& key : keys) {
+    const Json::String prefix(key.c_str());
+    Json::Value root;
+    root[prefix] = "keep";
+    root[key] = "remove";
+
+    root.removeMember(key);
+    JSONTEST_ASSERT(!root.isMember(key));
+    JSONTEST_ASSERT(root.isMember(prefix));
+    JSONTEST_ASSERT_STRING_EQUAL("keep", root.get(prefix, "").asString());
+    JSONTEST_ASSERT_EQUAL(1U, root.size());
+
+    root.removeMember(key);
+    JSONTEST_ASSERT(root.isMember(prefix));
+    JSONTEST_ASSERT_EQUAL(1U, root.size());
+  }
+}
+
+JSONTEST_FIXTURE_LOCAL(ValueTest, removeMemberStringOnNullAndEmptyKey) {
+  Json::Value root;
+  root.removeMember("missing");
+  JSONTEST_ASSERT(root.isNull());
+  root.removeMember(Json::String("a\0b", 3));
+  JSONTEST_ASSERT(root.isNull());
+
+  root[""] = "remove";
+  root.removeMember(Json::String());
+  JSONTEST_ASSERT(root.isObject());
+  JSONTEST_ASSERT(root.empty());
+
+  root["ordinary"] = "remove";
+  root.removeMember("ordinary");
+  JSONTEST_ASSERT(root.empty());
 }
 
 JSONTEST_FIXTURE_LOCAL(ValueTest, specialFloats) {
@@ -2893,7 +2948,7 @@ JSONTEST_FIXTURE_LOCAL(StreamWriterTest, unicode) {
 JSONTEST_FIXTURE_LOCAL(StreamWriterTest, escapeControlCharacters) {
   auto uEscape = [](unsigned ch) {
     static const char h[] = "0123456789abcdef";
-    std::string r = "\\u";
+    Json::String r = "\\u";
     r += h[(ch >> (3 * 4)) & 0xf];
     r += h[(ch >> (2 * 4)) & 0xf];
     r += h[(ch >> (1 * 4)) & 0xf];
@@ -2930,8 +2985,8 @@ JSONTEST_FIXTURE_LOCAL(StreamWriterTest, escapeControlCharacters) {
       if (!emitUTF8 && i >= 0x80)
         break; // The algorithm would try to parse UTF-8, so stop here.
 
-      std::string raw({static_cast<char>(i)});
-      std::string esc = raw;
+      Json::String raw({static_cast<char>(i)});
+      Json::String esc = raw;
       if (i < 0x20)
         esc = uEscape(i);
       if (const char* shEsc = shortEscape(i))
@@ -2943,7 +2998,7 @@ JSONTEST_FIXTURE_LOCAL(StreamWriterTest, escapeControlCharacters) {
       Json::Value root;
       root["test"] = raw;
       JSONTEST_ASSERT_STRING_EQUAL(
-          std::string("{\n\t\"test\" : \"").append(esc).append("\"\n}"),
+          Json::String("{\n\t\"test\" : \"").append(esc).append("\"\n}"),
           Json::writeString(b, root))
           << ", emit=" << emitUTF8 << ", i=" << i << ", raw=\"" << raw << "\""
           << ", esc=\"" << esc << "\"";
@@ -3017,7 +3072,7 @@ struct ReaderTest : JsonTest::TestCase {
   template <typename Input>
   void checkParse(Input&& input,
                   const std::vector<Json::Reader::StructuredError>& structured,
-                  const std::string& formatted) {
+                  const Json::String& formatted) {
     checkParse(input, structured);
     JSONTEST_ASSERT_EQUAL(formatted, reader->getFormattedErrorMessages());
   }
@@ -3568,10 +3623,9 @@ JSONTEST_FIXTURE_LOCAL(CharReaderTest, parseWithDetailError) {
 }
 
 JSONTEST_FIXTURE_LOCAL(CharReaderTest, parseWithStackLimit) {
-#if JSON_USE_EXCEPTION
-
   Json::CharReaderBuilder b;
   Json::Value root;
+
   char const doc[] = R"({ "property" : "value" })";
   {
     b.settings_["stackLimit"] = 2;
@@ -3586,21 +3640,73 @@ JSONTEST_FIXTURE_LOCAL(CharReaderTest, parseWithStackLimit) {
     b.settings_["stackLimit"] = 1;
     CharReaderPtr reader(b.newCharReader());
     Json::String errs;
-    JSONTEST_ASSERT_THROWS(
-        reader->parse(doc, doc + std::strlen(doc), &root, &errs));
+    JSONTEST_ASSERT(!reader->parse(doc, doc + std::strlen(doc), &root, &errs));
+    JSONTEST_ASSERT(
+        errs ==
+        "* Line 1, Column 15\n"
+        "  Exceeded stackLimit for nested object and/or array values.\n");
+  }
+  b.settings_["stackLimit"] = 10;
+  CharReaderPtr reader(b.newCharReader());
+  {
+    Json::String nested(16, '[');
+    Json::String errs;
+    JSONTEST_ASSERT(!reader->parse(nested.data(), nested.data() + nested.size(),
+                                   &root, &errs));
+    JSONTEST_ASSERT(
+        errs ==
+        "* Line 1, Column 11\n"
+        "  Exceeded stackLimit for nested object and/or array values.\n");
+  }
+  {
+    // even if there are mixed object/array nestings
+    char const mixedNested[] = R"({"property":[[[[[[[[[[[]]]]]]]]]]]})";
+    Json::String errs;
+    JSONTEST_ASSERT(!reader->parse(
+        mixedNested, mixedNested + std::strlen(mixedNested), &root, &errs));
+    JSONTEST_ASSERT(
+        errs ==
+        "* Line 1, Column 22\n"
+        "  Exceeded stackLimit for nested object and/or array values.\n");
+  }
+  { // should succeed: test on the limit
+    Json::String onLimit = Json::String(10, '[') + Json::String(10, ']');
+    Json::String errs;
+    JSONTEST_ASSERT(reader->parse(
+        onLimit.data(), onLimit.data() + onLimit.size(), &root, &errs));
   }
   // Default stack limit should reject deeply nested input (regression test for
   // stack exhaustion from fuzz input like [[[[...]]]])
   {
     Json::CharReaderBuilder defaultBuilder;
     Json::String nested(300, '[');
-    CharReaderPtr reader(defaultBuilder.newCharReader());
+    CharReaderPtr defaultReader(defaultBuilder.newCharReader());
     Json::String errs;
-    JSONTEST_ASSERT_THROWS(reader->parse(
+    JSONTEST_ASSERT(!defaultReader->parse(
         nested.data(), nested.data() + nested.size(), &root, &errs));
+    JSONTEST_ASSERT(
+        errs ==
+        "* Line 1, Column 257\n"
+        "  Exceeded stackLimit for nested object and/or array values.\n");
   }
+}
 
-#endif // JSON_USE_EXCEPTION
+// A nesting depth beyond the configured stackLimit must be reported as a
+// regular parse failure through CharReader::parse, not as an escaping
+// Json::RuntimeError that terminates the process when uncaught.
+JSONTEST_FIXTURE_LOCAL(CharReaderTest, parseDeeplyNestedArrayFailsCleanly) {
+  Json::CharReaderBuilder b;
+  Json::Value root;
+  Json::String nested(1100, '[');
+  CharReaderPtr reader(b.newCharReader());
+  Json::String errs;
+  bool ok =
+      reader->parse(nested.data(), nested.data() + nested.size(), &root, &errs);
+  JSONTEST_ASSERT(!ok);
+  JSONTEST_ASSERT(errs ==
+                  "* Line 1, Column 257\n"
+                  "  Exceeded stackLimit for nested object and/or array "
+                  "values.\n");
 }
 
 JSONTEST_FIXTURE_LOCAL(CharReaderTest, testOperator) {
@@ -3781,7 +3887,7 @@ struct CharReaderAllowDropNullTest : JsonTest::TestCase {
     return [=](const Value& root) { JSONTEST_ASSERT_EQUAL(root, v); };
   }
 
-  static ValueCheck objGetAnd(std::string idx, ValueCheck f) {
+  static ValueCheck objGetAnd(Json::String idx, ValueCheck f) {
     return [=](const Value& root) { f(root.get(idx, true)); };
   }
 
@@ -4097,6 +4203,28 @@ JSONTEST_FIXTURE_LOCAL(BomTest, notSkipBom) {
   JSONTEST_ASSERT(!ok);
   JSONTEST_ASSERT(!errs.empty());
 }
+JSONTEST_FIXTURE_LOCAL(BomTest, strictRootErrorOffsetAfterSkipBom) {
+  // A skipped BOM must not leave the strictRoot error pointing before the
+  // start of the document.
+  for (const Json::String doc : {"\xEF\xBB\xBF", "\xEF\xBB\xBF"
+                                                 "1"}) {
+    Json::CharReaderBuilder b;
+    Json::CharReaderBuilder::strictMode(&b.settings_);
+    CharReaderPtr reader(b.newCharReader());
+    Json::Value root;
+    Json::String errs;
+    bool ok = reader->parse(doc.data(), doc.data() + doc.size(), &root, &errs);
+    JSONTEST_ASSERT(!ok);
+    auto errors = reader->getStructuredErrors();
+    JSONTEST_ASSERT(!errors.empty());
+    for (const auto& error : errors) {
+      JSONTEST_ASSERT(error.offset_start >= 0);
+      JSONTEST_ASSERT(error.offset_start <= error.offset_limit);
+      JSONTEST_ASSERT(error.offset_limit <=
+                      static_cast<std::ptrdiff_t>(doc.size()));
+    }
+  }
+}
 
 struct IteratorTest : JsonTest::TestCase {};
 
@@ -4105,16 +4233,16 @@ JSONTEST_FIXTURE_LOCAL(IteratorTest, members) {
   j["k1"] = "a";
   j["k2"] = "b";
 
-  std::vector<std::string> keys;
-  std::vector<std::string> values;
+  std::vector<Json::String> keys;
+  std::vector<Json::String> values;
 
   for (const auto& member : j.members()) {
     keys.push_back(member.name);
     values.push_back(member.value.asString());
   }
 
-  JSONTEST_ASSERT((keys == std::vector<std::string>{"k1", "k2"}));
-  JSONTEST_ASSERT((values == std::vector<std::string>{"a", "b"}));
+  JSONTEST_ASSERT((keys == std::vector<Json::String>{"k1", "k2"}));
+  JSONTEST_ASSERT((values == std::vector<Json::String>{"a", "b"}));
 
   // Test modification through value reference
   for (const auto& member : j.members()) {
@@ -4133,8 +4261,8 @@ JSONTEST_FIXTURE_LOCAL(IteratorTest, members) {
     values.push_back(member.value.asString());
   }
 
-  JSONTEST_ASSERT((keys == std::vector<std::string>{"k1", "k2"}));
-  JSONTEST_ASSERT((values == std::vector<std::string>{"c", "c"}));
+  JSONTEST_ASSERT((keys == std::vector<Json::String>{"k1", "k2"}));
+  JSONTEST_ASSERT((values == std::vector<Json::String>{"c", "c"}));
 
 #if __cplusplus >= 201703L
   keys.clear();
@@ -4143,8 +4271,8 @@ JSONTEST_FIXTURE_LOCAL(IteratorTest, members) {
     keys.push_back(k);
     values.push_back(v.asString());
   }
-  JSONTEST_ASSERT((keys == std::vector<std::string>{"k1", "k2"}));
-  JSONTEST_ASSERT((values == std::vector<std::string>{"c", "c"}));
+  JSONTEST_ASSERT((keys == std::vector<Json::String>{"k1", "k2"}));
+  JSONTEST_ASSERT((values == std::vector<Json::String>{"c", "c"}));
 #endif
 }
 
@@ -4161,25 +4289,25 @@ JSONTEST_FIXTURE_LOCAL(IteratorTest, decrement) {
   Json::Value json;
   json["k1"] = "a";
   json["k2"] = "b";
-  std::vector<std::string> values;
+  std::vector<Json::String> values;
   for (auto it = json.end(); it != json.begin();) {
     --it;
     values.push_back(it->asString());
   }
-  JSONTEST_ASSERT((values == std::vector<std::string>{"b", "a"}));
+  JSONTEST_ASSERT((values == std::vector<Json::String>{"b", "a"}));
 }
 
 JSONTEST_FIXTURE_LOCAL(IteratorTest, reverseIterator) {
   Json::Value json;
   json["k1"] = "a";
   json["k2"] = "b";
-  std::vector<std::string> values;
+  std::vector<Json::String> values;
   using Iter = decltype(json.begin());
   auto re = std::reverse_iterator<Iter>(json.begin());
   for (auto it = std::reverse_iterator<Iter>(json.end()); it != re; ++it) {
     values.push_back(it->asString());
   }
-  JSONTEST_ASSERT((values == std::vector<std::string>{"b", "a"}));
+  JSONTEST_ASSERT((values == std::vector<Json::String>{"b", "a"}));
 }
 
 JSONTEST_FIXTURE_LOCAL(IteratorTest, distance) {
@@ -4312,11 +4440,28 @@ struct FuzzTest : JsonTest::TestCase {};
 // Build and run the fuzz test without any fuzzer, so that it's guaranteed not
 // go out of date, even if it's never run as an actual fuzz test.
 JSONTEST_FIXTURE_LOCAL(FuzzTest, fuzzDoesntCrash) {
-  const std::string example = "{}";
-  JSONTEST_ASSERT_EQUAL(
-      0,
-      LLVMFuzzerTestOneInput(reinterpret_cast<const uint8_t*>(example.c_str()),
-                             example.size()));
+  // The first four bytes select the reader settings (little-endian).
+  const auto withSettings = [](uint32_t settings, const std::string& doc) {
+    std::string input;
+    for (int i = 0; i < 4; ++i) {
+      input += static_cast<char>((settings >> (8 * i)) & 0xFF);
+    }
+    return input + doc;
+  };
+  const std::string examples[] = {
+      "{}",
+      withSettings(0, "{\"a\":[1,2]}"),
+      // Every boolean setting on, with a stack limit of 16.
+      withSettings(0x0010FFFF, "{\"a\":[1,2,],} // comment"),
+      // A stack limit of 1, so the nested arrays exceed it.
+      withSettings(0x00010800, "[[[[1]]]]"),
+  };
+  for (const auto& example : examples) {
+    JSONTEST_ASSERT_EQUAL(
+        0,
+        LLVMFuzzerTestOneInput(reinterpret_cast<const uint8_t*>(example.data()),
+                               example.size()));
+  }
 }
 
 struct ParseWithStructuredErrorsTest : JsonTest::TestCase {
