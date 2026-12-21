@@ -663,8 +663,9 @@ const char* Value::asCString() const {
 
 #if JSONCPP_USE_SECURE_MEMORY
 unsigned Value::getCStringLength() const {
-  JSON_ASSERT_MESSAGE(type() == stringValue,
-                      "in Json::Value::asCString(): requires stringValue");
+  JSON_ASSERT_MESSAGE(
+      type() == stringValue,
+      "in Json::Value::getCStringLength(): requires stringValue");
   if (value_.string_ == 0)
     return 0;
   unsigned this_len;
@@ -891,13 +892,17 @@ bool Value::asBool() const {
 
 bool Value::isConvertibleTo(ValueType other) const {
   switch (other) {
-  case nullValue:
+  case nullValue: {
+    char const* begin = nullptr;
+    char const* end = nullptr;
     return (isNumeric() && asDouble() == 0.0) ||
            (type() == booleanValue && !value_.bool_) ||
-           (type() == stringValue && asString().empty()) ||
+           (type() == stringValue &&
+            (!getString(&begin, &end) || begin == end)) ||
            (type() == arrayValue && value_.map_->empty()) ||
            (type() == objectValue && value_.map_->empty()) ||
            type() == nullValue;
+  }
   case intValue:
     return isInt() ||
            (type() == realValue && InRange(value_.real_, minInt, maxInt)) ||
@@ -1046,6 +1051,7 @@ const Value& Value::operator[](int index) const {
 void Value::initBasic(ValueType type, bool allocated) {
   setType(type);
   setIsAllocated(allocated);
+  memset(&value_, 0, sizeof(value_));
   comments_ = Comments{};
   start_ = 0;
   limit_ = 0;
@@ -1267,10 +1273,12 @@ bool Value::insert(ArrayIndex index, Value&& newValue) {
   if (index > length) {
     return false;
   }
+  // Preserve newValue in case it refers to an element that will be shifted.
+  Value value(std::move(newValue));
   for (ArrayIndex i = length; i > index; i--) {
     (*this)[i] = std::move((*this)[i - 1]);
   }
-  (*this)[index] = std::move(newValue);
+  (*this)[index] = std::move(value);
   return true;
 }
 
