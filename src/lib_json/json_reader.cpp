@@ -122,8 +122,8 @@ bool Reader::parse(const char* beginDoc, const char* endDoc, Value& root,
       // Set error location to start of doc, ideally should be first token found
       // in doc
       token.type_ = tokenError;
-      token.start_ = beginDoc;
-      token.end_ = endDoc;
+      token.start_ = begin_;
+      token.end_ = end_;
       addError(
           "A valid JSON document must be either an array or an object value.",
           token);
@@ -1037,8 +1037,8 @@ bool OurReader::parse(const char* beginDoc, const char* endDoc, Value& root,
       // Set error location to start of doc, ideally should be first token found
       // in doc
       token.type_ = tokenError;
-      token.start_ = beginDoc;
-      token.end_ = endDoc;
+      token.start_ = begin_;
+      token.end_ = end_;
       addError(
           "A valid JSON document must be either an array or an object value.",
           token);
@@ -1051,16 +1051,15 @@ bool OurReader::parse(const char* beginDoc, const char* endDoc, Value& root,
 bool OurReader::readValue() {
   Token token;
   if (nodes_.size() > features_.stackLimit_) {
-#if JSON_USE_EXCEPTION
-    throwRuntimeError("Exceeded stackLimit in readValue().");
-#else
-    // throwRuntimeError aborts. Don't abort here.
+    // Exceeding the nesting limit is a parse failure, not a crash: report it
+    // through the error collection instead of throwing, so that parsing
+    // overly deep input returns false with a message rather than aborting
+    // the process when the exception is not caught.
     token.start_ = current_;
     token.end_ = current_;
     token.type_ = tokenError;
     return addError(
         "Exceeded stackLimit for nested object and/or array values.", token);
-#endif
   }
   readTokenSkippingComments(token);
   bool successful = true;
