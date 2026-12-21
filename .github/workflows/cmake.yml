@@ -25,6 +25,8 @@ jobs:
 
   cmake-package-consumer:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -33,7 +35,9 @@ jobs:
           - { shared: 'ON', static: 'OFF' }
           - { shared: 'OFF', static: 'ON' }
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       - name: Build and install JsonCpp
         run: |
           cmake -S . -B build-package -DBUILD_SHARED_LIBS=${{ matrix.shared }} -DBUILD_STATIC_LIBS=${{ matrix.static }} -DBUILD_OBJECT_LIBS=OFF -DJSONCPP_WITH_TESTS=OFF -DJSONCPP_WITH_EXAMPLE=OFF -DCMAKE_INSTALL_PREFIX=${{ runner.temp }}/jsoncpp-install
