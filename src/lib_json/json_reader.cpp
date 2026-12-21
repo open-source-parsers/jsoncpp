@@ -122,8 +122,8 @@ bool Reader::parse(const char* beginDoc, const char* endDoc, Value& root,
       // Set error location to start of doc, ideally should be first token found
       // in doc
       token.type_ = tokenError;
-      token.start_ = beginDoc;
-      token.end_ = endDoc;
+      token.start_ = begin_;
+      token.end_ = end_;
       addError(
           "A valid JSON document must be either an array or an object value.",
           token);
@@ -530,6 +530,10 @@ bool Reader::decodeNumber(Token& token, Value& decoded) {
   bool isNegative = *current == '-';
   if (isNegative)
     ++current;
+  // A number token that is only a sign (e.g. "-") carries no digits; the loop
+  // below never runs and would otherwise decode it as zero. Reject it.
+  if (current == token.end_)
+    return false;
   // TODO: Help the compiler do the div and mod at compile time or get rid of
   // them.
   Value::LargestUInt maxIntegerValue =
@@ -988,6 +992,7 @@ private:
 // CharReaderTest/parseCommentsAfterValueScansLinearly). thread_local so it
 // never races during concurrent parsing; the increment is negligible and only
 // runs while parsing comments. Not part of the supported public API.
+JSON_API size_t& newlineScanByteCountForTesting();
 JSON_API size_t& newlineScanByteCountForTesting() {
   static thread_local size_t count = 0;
   return count;
@@ -1036,8 +1041,8 @@ bool OurReader::parse(const char* beginDoc, const char* endDoc, Value& root,
       // Set error location to start of doc, ideally should be first token found
       // in doc
       token.type_ = tokenError;
-      token.start_ = beginDoc;
-      token.end_ = endDoc;
+      token.start_ = begin_;
+      token.end_ = end_;
       addError(
           "A valid JSON document must be either an array or an object value.",
           token);
@@ -1050,16 +1055,15 @@ bool OurReader::parse(const char* beginDoc, const char* endDoc, Value& root,
 bool OurReader::readValue() {
   Token token;
   if (nodes_.size() > features_.stackLimit_) {
-#if JSON_USE_EXCEPTION
-    throwRuntimeError("Exceeded stackLimit in readValue().");
-#else
-    // throwRuntimeError aborts. Don't abort here.
+    // Exceeding the nesting limit is a parse failure, not a crash: report it
+    // through the error collection instead of throwing, so that parsing
+    // overly deep input returns false with a message rather than aborting
+    // the process when the exception is not caught.
     token.start_ = current_;
     token.end_ = current_;
     token.type_ = tokenError;
     return addError(
         "Exceeded stackLimit for nested object and/or array values.", token);
-#endif
   }
   readTokenSkippingComments(token);
   bool successful = true;
@@ -1584,6 +1588,10 @@ bool OurReader::decodeNumber(Token& token, Value& decoded) {
   if (isNegative) {
     ++current;
   }
+  // A number token that is only a sign (e.g. "-") carries no digits; the loop
+  // below never runs and would otherwise decode it as zero. Reject it.
+  if (current == token.end_)
+    return false;
 
   // We assume we can represent the largest and smallest integer types as
   // unsigned integers with separate sign. This is only true if they can fit
