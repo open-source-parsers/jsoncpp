@@ -19,35 +19,34 @@ void JsonProtoConverter::AppendEscapedString(const std::string& str) {
   data_ << '"';
   for (char c : str) {
     switch (c) {
-      case '"':
-        data_ << "\\\"";
-        break;
-      case '\\':
-        data_ << "\\\\";
-        break;
-      case '\b':
-        data_ << "\\b";
-        break;
-      case '\f':
-        data_ << "\\f";
-        break;
-      case '\n':
-        data_ << "\\n";
-        break;
-      case '\r':
-        data_ << "\\r";
-        break;
-      case '\t':
-        data_ << "\\t";
-        break;
-      default:
-        if (static_cast<unsigned char>(c) < 0x20) {
-          data_ << "\\u00" << kHexDigits[(c >> 4) & 0xF]
-                << kHexDigits[c & 0xF];
-        } else {
-          data_ << c;
-        }
-        break;
+    case '"':
+      data_ << "\\\"";
+      break;
+    case '\\':
+      data_ << "\\\\";
+      break;
+    case '\b':
+      data_ << "\\b";
+      break;
+    case '\f':
+      data_ << "\\f";
+      break;
+    case '\n':
+      data_ << "\\n";
+      break;
+    case '\r':
+      data_ << "\\r";
+      break;
+    case '\t':
+      data_ << "\\t";
+      break;
+    default:
+      if (static_cast<unsigned char>(c) < 0x20) {
+        data_ << "\\u00" << kHexDigits[(c >> 4) & 0xF] << kHexDigits[c & 0xF];
+      } else {
+        data_ << c;
+      }
+      break;
     }
   }
   data_ << '"';
@@ -166,10 +165,10 @@ std::string JsonProtoConverter::Convert(const JsonObject& json_object) {
   return data_.str();
 }
 
-std::string JsonProtoConverter::Convert(
-    const json_proto::ArrayValue& json_array) {
+std::string
+JsonProtoConverter::Convert(const json_proto::ArrayValue& json_array) {
   AppendArray(json_array);
   return data_.str();
 }
 
-}  // namespace json_proto
+} // namespace json_proto

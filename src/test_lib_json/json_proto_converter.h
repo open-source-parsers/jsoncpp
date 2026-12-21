@@ -14,11 +14,11 @@
 namespace json_proto {
 
 class JsonProtoConverter {
- public:
+public:
   std::string Convert(const json_proto::JsonObject&);
   std::string Convert(const json_proto::ArrayValue&);
 
- private:
+private:
   std::stringstream data_;
 
   void AppendArray(const json_proto::ArrayValue&);
@@ -29,6 +29,6 @@ class JsonProtoConverter {
   void AppendValue(const json_proto::JsonValue&);
 };
 
-}  // namespace json_proto
+} // namespace json_proto
 
-#endif  // JSON_PROTO_CONVERTER_H_
+#endif // JSON_PROTO_CONVERTER_H_

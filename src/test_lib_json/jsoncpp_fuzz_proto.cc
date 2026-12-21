@@ -28,22 +28,22 @@ void FuzzJson(std::string data_str, int32_t hash_settings) {
   builder.settings_["allowTrailingCommas"] = hash_settings & (1 << 9);
 
   std::unique_ptr<Json::CharReader> reader(builder.newCharReader());
-  
+
   const char* begin = data_str.c_str();
   const char* end = begin + data_str.length();
 
   Json::Value root;
 #if JSON_USE_EXCEPTION
   try {
-#endif  // JSON_USE_EXCEPTION
+#endif // JSON_USE_EXCEPTION
     reader->parse(begin, end, &root, nullptr);
 #if JSON_USE_EXCEPTION
   } catch (Json::Exception const&) {
   }
-#endif  // JSON_USE_EXCEPTION
+#endif // JSON_USE_EXCEPTION
 }
 
-DEFINE_PROTO_FUZZER(const json_proto::JsonParseAPI &json_proto) {
+DEFINE_PROTO_FUZZER(const json_proto::JsonParseAPI& json_proto) {
   json_proto::JsonProtoConverter converter;
   std::string data_str = converter.Convert(json_proto.object_value());
   int32_t hash_settings = json_proto.settings();

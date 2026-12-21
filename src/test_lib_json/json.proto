@@ -50,17 +50,11 @@ message JsonValue {
   }
 }
 
-message ArrayValue {
-  repeated JsonValue value = 1;
-}
+message ArrayValue { repeated JsonValue value = 1; }
 
-message NumberInteger {
-  required int64 value = 1;
-}
+message NumberInteger { required int64 value = 1; }
 
-message NumberFloat {
-  required double value = 1;
-}
+message NumberFloat { required double value = 1; }
 
 message NumberExponent {
   required int32 base = 1;
@@ -85,10 +79,6 @@ message NumberValue {
   }
 }
 
-message StringValue {
-  required string value = 1;
-}
+message StringValue { required string value = 1; }
 
-message BooleanValue {
-  required bool value = 1;
-}
+message BooleanValue { required bool value = 1; }
