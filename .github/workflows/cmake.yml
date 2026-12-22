@@ -22,4 +22,30 @@ jobs:
         uses: threeal/cmake-action@v2.0.0
         with:
           options: CMAKE_CXX_STANDARD=${{ matrix.cxx_standard }}
+
+  cmake-package-consumer:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { shared: 'ON', static: 'ON' }
+          - { shared: 'ON', static: 'OFF' }
+          - { shared: 'OFF', static: 'ON' }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Build and install JsonCpp
+        run: |
+          cmake -S . -B build-package -DBUILD_SHARED_LIBS=${{ matrix.shared }} -DBUILD_STATIC_LIBS=${{ matrix.static }} -DBUILD_OBJECT_LIBS=OFF -DJSONCPP_WITH_TESTS=OFF -DJSONCPP_WITH_EXAMPLE=OFF -DCMAKE_INSTALL_PREFIX=${{ runner.temp }}/jsoncpp-install
+          cmake --build build-package
+          cmake --install build-package
+      - name: Build and test package consumer
+        run: |
+          cmake -S test/cmake_package -B build-consumer -DCMAKE_PREFIX_PATH=${{ runner.temp }}/jsoncpp-install -DEXPECT_Shared=${{ matrix.shared }} -DEXPECT_Static=${{ matrix.static }}
+          cmake --build build-consumer
+          ctest --test-dir build-consumer --output-on-failure
         

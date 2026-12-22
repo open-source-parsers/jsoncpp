@@ -327,7 +327,9 @@ public:
    *   Json::Value obj_value(Json::objectValue); // {}
    *   \endcode
    */
-  Value(ValueType type = nullValue);
+  constexpr Value() noexcept
+      : value_{}, bits_{nullValue, 0}, comments_(), start_(0), limit_(0) {}
+  Value(ValueType type);
   Value(Int value);
   Value(UInt value);
 #if defined(JSON_HAS_INT64)
@@ -758,7 +760,7 @@ private:
 
   class Comments {
   public:
-    Comments() = default;
+    constexpr Comments() noexcept = default;
     Comments(const Comments& that);
     Comments(Comments&& that) noexcept;
     Comments& operator=(const Comments& that);
