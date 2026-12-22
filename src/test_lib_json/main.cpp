@@ -4371,6 +4371,23 @@ JSONTEST_FIXTURE_LOCAL(CharReaderAllowSingleQuotesTest, issue182) {
   }
 }
 
+JSONTEST_FIXTURE_LOCAL(CharReaderAllowSingleQuotesTest,
+                       doubleQuoteInsideSingleQuotes) {
+  Json::CharReaderBuilder b;
+  b.settings_["allowSingleQuotes"] = true;
+  Json::Value root;
+  Json::String errs;
+  CharReaderPtr reader(b.newCharReader());
+  char const doc[] = R"({'title': 'The "Big" Day', 'a"1': 1, 'a"2': 2})";
+  bool ok = reader->parse(doc, doc + std::strlen(doc), &root, &errs);
+  JSONTEST_ASSERT(ok);
+  JSONTEST_ASSERT_STRING_EQUAL("", errs);
+  JSONTEST_ASSERT_EQUAL(3u, root.size());
+  JSONTEST_ASSERT_STRING_EQUAL("The \"Big\" Day", root["title"].asString());
+  JSONTEST_ASSERT_EQUAL(1, root["a\"1"].asInt());
+  JSONTEST_ASSERT_EQUAL(2, root["a\"2"].asInt());
+}
+
 struct CharReaderAllowZeroesTest : JsonTest::TestCase {};
 
 JSONTEST_FIXTURE_LOCAL(CharReaderAllowZeroesTest, issue176) {

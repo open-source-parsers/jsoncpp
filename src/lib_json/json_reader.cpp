@@ -1727,8 +1727,6 @@ bool OurReader::decodeString(Token& token, String& decoded) {
   Location end = token.end_ - 1;       // do not include '"'
   while (current != end) {
     Char c = *current++;
-    if (c == '"')
-      break;
     if (c == '\\') {
       if (current == end)
         return addError("Empty escape sequence in string", token, current);
