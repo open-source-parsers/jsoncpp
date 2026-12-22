@@ -56,12 +56,18 @@ static Json::String readInputTestFile(const char* path) {
   FILE* file = fopen(path, "rb");
   if (!file)
     return "";
-  fseek(file, 0, SEEK_END);
+  if (fseek(file, 0, SEEK_END) != 0) {
+    fclose(file);
+    return "";
+  }
   auto const size = ftell(file);
+  if (size < 0 || fseek(file, 0, SEEK_SET) != 0) {
+    fclose(file);
+    return "";
+  }
   auto const usize = static_cast<size_t>(size);
-  fseek(file, 0, SEEK_SET);
-  auto buffer = new char[size + 1];
-  buffer[size] = 0;
+  auto buffer = new char[usize + 1];
+  buffer[usize] = 0;
   Json::String text;
   if (fread(buffer, 1, usize, file) == usize)
     text = buffer;
@@ -124,6 +130,16 @@ static void printValueTree(FILE* fout, Json::Value& value,
   }
 }
 
+static int closeOutputFile(FILE* file, const Json::String& path) {
+  // Buffered writes can fail during close even if earlier writes succeeded.
+  const bool writeFailed = ferror(file) != 0;
+  if (fclose(file) != 0 || writeFailed) {
+    std::cerr << "Failed to write output file: " << path << std::endl;
+    return 2;
+  }
+  return 0;
+}
+
 static int parseAndSaveValueTree(const Json::String& input,
                                  const Json::String& actual,
                                  const Json::String& kind,
@@ -170,7 +186,7 @@ static int parseAndSaveValueTree(const Json::String& input,
       return 2;
     }
     printValueTree(factual, *root);
-    fclose(factual);
+    return closeOutputFile(factual, actual);
   }
   return 0;
 }
@@ -204,8 +220,7 @@ static int rewriteValueTree(const Json::String& rewritePath,
     return 2;
   }
   fprintf(fout, "%s\n", rewrite->c_str());
-  fclose(fout);
-  return 0;
+  return closeOutputFile(fout, rewritePath);
 }
 
 static Json::String removeSuffix(const Json::String& path,
