@@ -18,7 +18,7 @@ endif()
 
 target_include_directories(jsoncpp_module PUBLIC
     $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
-    $<INSTALL_INTERFACE:include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 
 add_library(jsoncpp::module ALIAS jsoncpp_module)
