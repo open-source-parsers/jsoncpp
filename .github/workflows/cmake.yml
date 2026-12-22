@@ -49,3 +49,21 @@ jobs:
           cmake --build build-consumer
           ctest --test-dir build-consumer --output-on-failure
         
+
+  cmake-no-install:
+    runs-on: ubuntu-latest
+    steps:
+      - name: checkout project
+        uses: actions/checkout@v5
+
+      - name: build without installation
+        uses: threeal/cmake-action@v2.0.0
+        with:
+          options: CMAKE_CXX_STANDARD=11 JSONCPP_WITH_INSTALL=OFF
+
+      - name: verify nothing is installed
+        run: |
+          install_dir="$(mktemp -d)"
+          DESTDIR="$install_dir" cmake --install build
+          installed_files="$(find "$install_dir" -mindepth 1 -print -quit)"
+          test -z "$installed_files"
