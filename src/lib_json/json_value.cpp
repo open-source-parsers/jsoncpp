@@ -1323,8 +1323,7 @@ void Value::removeMember(const char* key) {
   if (type() == nullValue)
     return;
 
-  CZString actualKey(key, unsigned(strlen(key)), CZString::noDuplication);
-  value_.map_->erase(actualKey);
+  removeMember(key, key + strlen(key), nullptr);
 }
 void Value::removeMember(const String& key) {
   JSON_ASSERT_MESSAGE(

@@ -2186,12 +2186,11 @@ JSONTEST_FIXTURE_LOCAL(ValueTest, removeMemberWithEmbeddedNull) {
   }
 }
 
-JSONTEST_FIXTURE_LOCAL(ValueTest, lengthsTooLongToStoreAreNotTruncated) {
+JSONTEST_FIXTURE_LOCAL(ValueTest, stringTooLongToStoreThrows) {
 #if JSON_USE_EXCEPTION
-  // Lengths are checked before anything is read, so most of this buffer stays
-  // untouched and costs address space, not memory.
+  // The length is checked before anything is read, so most of this buffer
+  // stays untouched and costs address space, not memory.
   const std::uint64_t stringLength = (std::uint64_t{1} << 32) + 1;
-  const size_t keyLength = (size_t{1} << 30) + 1;
   if (stringLength > std::numeric_limits<size_t>::max())
     return;
   std::unique_ptr<char, decltype(&std::free)> buffer(
@@ -2204,16 +2203,36 @@ JSONTEST_FIXTURE_LOCAL(ValueTest, lengthsTooLongToStoreAreNotTruncated) {
 
   JSONTEST_ASSERT_THROWS(
       Json::Value(begin, begin + static_cast<size_t>(stringLength)));
+#endif
+}
+
+JSONTEST_FIXTURE_LOCAL(ValueTest, keyTooLongToStoreIsNotTruncated) {
+#if JSON_USE_EXCEPTION
+  // The low 30 bits of this length are 1, so a truncated key would be "x".
+  const size_t keyLength = (size_t{1} << 30) + 1;
+  std::unique_ptr<char, decltype(&std::free)> buffer(
+      static_cast<char*>(std::malloc(keyLength + 1)), &std::free);
+  if (!buffer)
+    return;
+  char* begin = buffer.get();
+  begin[0] = 'x';
 
   Json::Value root(Json::objectValue);
   JSONTEST_ASSERT_THROWS(root.demand(begin, begin + keyLength));
   JSONTEST_ASSERT(root.empty());
 
-  // Must not alias the key made of the low bits of the length.
+  // Must not alias root["x"].
   root["x"] = "keep";
   JSONTEST_ASSERT(root.find(begin, begin + keyLength) == nullptr);
   JSONTEST_ASSERT(!root.removeMember(begin, begin + keyLength, nullptr));
   JSONTEST_ASSERT_EQUAL(1U, root.size());
+
+  // removeMember(const char*) takes the length from strlen(), so fill the key.
+  std::memset(begin + 1, 'y', keyLength - 1);
+  begin[keyLength] = '\0';
+  root.removeMember(begin);
+  JSONTEST_ASSERT_EQUAL(1U, root.size());
+  JSONTEST_ASSERT_EQUAL(Json::Value("keep"), root["x"]);
 #endif
 }
 
