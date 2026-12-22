@@ -13,6 +13,7 @@
 #include "fuzz.h"
 #include "jsontest.h"
 #include <algorithm>
+#include <clocale>
 #include <cmath>
 #include <cstring>
 #include <functional>
@@ -2846,6 +2847,29 @@ JSONTEST_FIXTURE_LOCAL(StyledStreamWriterTest, writeValueWithComment) {
 }
 
 struct StreamWriterTest : JsonTest::TestCase {};
+
+JSONTEST_FIXTURE_LOCAL(StreamWriterTest, multibyteDecimalPoint) {
+  const std::string previous = std::setlocale(LC_NUMERIC, nullptr);
+  if (!std::setlocale(LC_NUMERIC, "ps_AF.UTF-8")) {
+    // Pashto locale is unavailable.
+    return;
+  }
+
+  const auto* lc = std::localeconv();
+  if (!lc || lc->decimal_point[1] == '\0') {
+    // Numeric delimiter is not multibyte and will be replaced
+    std::setlocale(LC_NUMERIC, previous.c_str());
+    return;
+  }
+
+  const auto value = Json::valueToString(1.5e20, 2);
+  std::setlocale(LC_NUMERIC, previous.c_str());
+
+  // Both UTF-8 bytes of U+066B must survive decimal point normalization.
+  JSONTEST_ASSERT_EQUAL(Json::String("1\xD9\xAB"
+                                     "5e+20"),
+                        value);
+}
 
 JSONTEST_FIXTURE_LOCAL(StreamWriterTest, writeNumericValue) {
   Json::StreamWriterBuilder writer;

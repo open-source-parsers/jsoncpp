@@ -31,7 +31,12 @@ static inline char getDecimalPoint() {
   return '\0';
 #else
   struct lconv* lc = localeconv();
-  return lc ? *(lc->decimal_point) : '\0';
+  if (!lc) {
+    return '\0';
+  }
+  const auto* decimal_point = lc->decimal_point;
+  // Only single-byte decimal points are supported
+  return decimal_point[1] == '\0' ? decimal_point[0] : '\0';
 #endif
 }
 
