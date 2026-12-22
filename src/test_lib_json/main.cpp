@@ -695,6 +695,43 @@ JSONTEST_FIXTURE_LOCAL(ValueTest, null) {
   JSONTEST_ASSERT_EQUAL(!object1_, false);
 }
 
+JSONTEST_FIXTURE_LOCAL(ValueTest, insertMovedValueFromSameArray) {
+  const struct {
+    Json::ArrayIndex source;
+    Json::ArrayIndex index;
+    const char* expected[4];
+  } cases[] = {
+      {0, 0, {"a", nullptr, "b", "c"}}, {1, 0, {"b", "a", nullptr, "c"}},
+      {2, 0, {"c", "a", "b", nullptr}}, {0, 1, {nullptr, "a", "b", "c"}},
+      {1, 1, {"a", "b", nullptr, "c"}}, {2, 1, {"a", "c", "b", nullptr}},
+      {0, 2, {nullptr, "b", "a", "c"}}, {1, 2, {"a", nullptr, "b", "c"}},
+      {2, 2, {"a", "b", "c", nullptr}}, {0, 3, {nullptr, "b", "c", "a"}},
+      {1, 3, {"a", nullptr, "c", "b"}}, {2, 3, {"a", "b", nullptr, "c"}},
+  };
+  for (const auto& c : cases) {
+    Json::Value array(Json::arrayValue);
+    array.append("a");
+    array.append("b");
+    array.append("c");
+    Json::Value expected(Json::arrayValue);
+    for (const char* value : c.expected) {
+      expected.append(value ? Json::Value(value) : Json::Value{});
+    }
+    JSONTEST_ASSERT(array.insert(c.index, std::move(array[c.source])));
+    JSONTEST_ASSERT(expected == array)
+        << "source: " << c.source << ", index: " << c.index
+        << "\nExpected: " << expected << "\nActual: " << array;
+  }
+}
+
+JSONTEST_FIXTURE_LOCAL(ValueTest, insertInvalidIndexPreservesMovedValue) {
+  Json::Value array(Json::arrayValue);
+  array.append("a");
+  JSONTEST_ASSERT(!array.insert(2, std::move(array[0])));
+  JSONTEST_ASSERT_EQUAL(1u, array.size());
+  JSONTEST_ASSERT_EQUAL("a", array[0]);
+}
+
 JSONTEST_FIXTURE_LOCAL(ValueTest, strings) {
   JSONTEST_ASSERT_EQUAL(Json::stringValue, string1_.type());
 
@@ -709,6 +746,19 @@ JSONTEST_FIXTURE_LOCAL(ValueTest, strings) {
 
   // Non-empty string not okay
   JSONTEST_ASSERT(!string1_.isConvertibleTo(Json::nullValue));
+
+  JSONTEST_ASSERT(
+      Json::Value(Json::stringValue).isConvertibleTo(Json::nullValue));
+  JSONTEST_ASSERT(
+      Json::Value(Json::StaticString("")).isConvertibleTo(Json::nullValue));
+  JSONTEST_ASSERT(!Json::Value(Json::StaticString("text"))
+                       .isConvertibleTo(Json::nullValue));
+  JSONTEST_ASSERT(
+      !Json::Value(Json::String(1, '\0')).isConvertibleTo(Json::nullValue));
+  JSONTEST_ASSERT(
+      !Json::Value(Json::String(4096, '\0')).isConvertibleTo(Json::nullValue));
+  JSONTEST_ASSERT(
+      !Json::Value(Json::String(4096, 'x')).isConvertibleTo(Json::nullValue));
 
   // Always okay
   JSONTEST_ASSERT(string1_.isConvertibleTo(Json::stringValue));
@@ -1532,6 +1582,13 @@ JSONTEST_FIXTURE_LOCAL(ValueTest, nonIntegers) {
   JSONTEST_ASSERT_EQUAL(true, val.asBool());
   JSONTEST_ASSERT_EQUAL("1.5", val.asString());
 
+  // Below one: truncates to the lowest unsigned value, like 1.5 truncates to 1
+  val = Json::Value(0.5);
+
+  JSONTEST_ASSERT(val.isConvertibleTo(Json::uintValue));
+  JSONTEST_ASSERT_EQUAL(0, val.asUInt());
+  JSONTEST_ASSERT_EQUAL(0, val.asLargestUInt());
+
   // Small negative number
   val = Json::Value(-1.5);
 
@@ -1999,6 +2056,32 @@ JSONTEST_FIXTURE_LOCAL(ValueTest, typeChecksThrowExceptions) {
 
 #endif // JSON_USE_EXCEPTION
 }
+
+#if defined(JSON_HAS_INT64)
+JSONTEST_FIXTURE_LOCAL(ValueTest, doubleConversionEdges) {
+  // The largest doubles in range convert exactly.
+  const double belowTwoTo63 = 9223372036854774784.0;
+  const double belowTwoTo64 = 18446744073709549568.0;
+  JSONTEST_ASSERT_EQUAL(Json::Int64(9223372036854774784),
+                        Json::Value(belowTwoTo63).asInt64());
+  JSONTEST_ASSERT_EQUAL(Json::UInt64(18446744073709549568U),
+                        Json::Value(belowTwoTo64).asUInt64());
+  JSONTEST_ASSERT_EQUAL(Json::UInt64(9223372036854775808U),
+                        Json::Value(9223372036854775808.0).asUInt64());
+
+#if JSON_USE_EXCEPTION
+  // 2^63 and 2^64 are one past the limits. They used to reach a cast with no
+  // defined result, and asUInt64() of 2^64 gave 2^63 when built with clang on
+  // x86-64.
+  const double twoTo63 = 9223372036854775808.0;
+  const double twoTo64 = 18446744073709551616.0;
+  JSONTEST_ASSERT_THROWS(Json::Value(twoTo63).asInt64());
+  JSONTEST_ASSERT_THROWS(Json::Value(twoTo63).asLargestInt());
+  JSONTEST_ASSERT_THROWS(Json::Value(twoTo64).asUInt64());
+  JSONTEST_ASSERT_THROWS(Json::Value(twoTo64).asLargestUInt());
+#endif // JSON_USE_EXCEPTION
+}
+#endif // defined(JSON_HAS_INT64)
 
 JSONTEST_FIXTURE_LOCAL(ValueTest, offsetAccessors) {
   Json::Value x;
@@ -2915,6 +2998,26 @@ JSONTEST_FIXTURE_LOCAL(StreamWriterTest, quotedStringHonorsLength) {
   JSONTEST_ASSERT_STRING_EQUAL("\"\"", Json::valueToQuotedString("abc", 0));
 }
 
+JSONTEST_FIXTURE_LOCAL(StreamWriterTest, objectMemberNames) {
+  Json::StreamWriterBuilder b;
+  b["indentation"] = "";
+  Json::Value root(Json::objectValue);
+  JSONTEST_ASSERT_STRING_EQUAL("{}", Json::writeString(b, root));
+
+  root[""] = 0;
+  root[Json::String("a\0b", 3)] = 1;
+  root["quote\""] = 2;
+  root["\xc3\xa9"] = 3;
+  JSONTEST_ASSERT_STRING_EQUAL(
+      "{\"\":0,\"a\\u0000b\":1,\"quote\\\"\":2,\"\\u00e9\":3}",
+      Json::writeString(b, root));
+
+  b["emitUTF8"] = true;
+  JSONTEST_ASSERT_STRING_EQUAL(
+      "{\"\":0,\"a\\u0000b\":1,\"quote\\\"\":2,\"\xc3\xa9\":3}",
+      Json::writeString(b, root));
+}
+
 JSONTEST_FIXTURE_LOCAL(StreamWriterTest, unicode) {
   // Create a Json value containing UTF-8 string with some chars that need
   // escape (tab,newline).
@@ -2942,6 +3045,40 @@ JSONTEST_FIXTURE_LOCAL(StreamWriterTest, unicode) {
   JSONTEST_ASSERT(Json::writeString(b, root) ==
                   "{\n\t\"test\" : "
                   "\"\\t\\n\\ud806\\udca1=\\u0133\\ud82c\\udd1b\\uff67\"\n}");
+}
+
+// Malformed UTF-8 must not swallow the bytes that follow a broken sequence.
+JSONTEST_FIXTURE_LOCAL(StreamWriterTest, invalidUtf8) {
+  Json::StreamWriterBuilder b;
+  b.settings_["indentation"] = "";
+
+  // 0xE0 announces a 3-byte sequence, but 'A'/'B' are not continuation bytes:
+  // only the lead byte is replaced, the ASCII must be preserved.
+  Json::Value bad3(std::string("\xE0"
+                               "AB"));
+  JSONTEST_ASSERT_STRING_EQUAL("\"\\ufffdAB\"", Json::writeString(b, bad3));
+
+  // 0xF0 announces a 4-byte sequence with no valid continuation bytes.
+  Json::Value bad4(std::string("\xF0"
+                               "XYZ"));
+  JSONTEST_ASSERT_STRING_EQUAL("\"\\ufffdXYZ\"", Json::writeString(b, bad4));
+
+  // A valid continuation prefix cut short by a non-continuation byte is one
+  // broken sequence: a single replacement, and the ASCII is preserved.
+  Json::Value prefix3(std::string("\xE2\x82"
+                                  "A"));
+  JSONTEST_ASSERT_STRING_EQUAL("\"\\ufffdA\"", Json::writeString(b, prefix3));
+  Json::Value prefix4(std::string("\xF0\x9F\x98"
+                                  "A"));
+  JSONTEST_ASSERT_STRING_EQUAL("\"\\ufffdA\"", Json::writeString(b, prefix4));
+
+  // A 4-byte sequence that decodes past U+10FFFF is not a valid codepoint.
+  Json::Value over(std::string("\xF7\xBF\xBF\xBF"));
+  JSONTEST_ASSERT_STRING_EQUAL("\"\\ufffd\"", Json::writeString(b, over));
+
+  // A valid multibyte sequence still round-trips unchanged.
+  Json::Value euro(std::string("\xE2\x82\xAC"));
+  JSONTEST_ASSERT_STRING_EQUAL("\"\\u20ac\"", Json::writeString(b, euro));
 }
 
 // Control chars should be escaped regardless of UTF-8 input encoding.
@@ -3106,6 +3243,18 @@ JSONTEST_FIXTURE_LOCAL(ReaderTest, parseArray) {
       R"([ "value1" "value2" ] )",
       {{11, 19, "Missing ',' or ']' in array declaration"}},
       "* Line 1, Column 12\n  Missing ',' or ']' in array declaration\n");
+}
+
+JSONTEST_FIXTURE_LOCAL(ReaderTest, rejectTrailingCommaAfterEmptyKey) {
+  for (const char* doc :
+       {R"({"":1,})", R"({"a":0,"":1,})", R"({"nested":{"":1,}})",
+        R"({"":1,/*comment*/})", R"({"a":1,})"}) {
+    JSONTEST_ASSERT(!reader->parse(doc, root)) << doc;
+  }
+  for (const char* doc :
+       {"{}", R"({"":1})", R"({"a":0,"":1})", R"({"nested":{"":1}})"}) {
+    JSONTEST_ASSERT(reader->parse(doc, root)) << doc;
+  }
 }
 
 JSONTEST_FIXTURE_LOCAL(ReaderTest, parseString) {
@@ -3306,6 +3455,24 @@ JSONTEST_FIXTURE_LOCAL(CharReaderTest, parseNumber) {
   }
 }
 
+JSONTEST_FIXTURE_LOCAL(CharReaderTest, parseBareSign) {
+  // A lone sign is not a valid number and used to be silently decoded as 0.
+  Json::CharReaderBuilder b;
+  CharReaderPtr reader(b.newCharReader());
+  Json::String errs;
+  for (const char* doc : {"-", "[-]", "{\"a\":-}", "-x"}) {
+    Json::Value root;
+    JSONTEST_ASSERT(!reader->parse(doc, doc + std::strlen(doc), &root, &errs));
+  }
+  // A sign followed by digits still parses.
+  {
+    Json::Value root;
+    char const doc[] = "-0";
+    JSONTEST_ASSERT(reader->parse(doc, doc + std::strlen(doc), &root, &errs));
+    JSONTEST_ASSERT_EQUAL(0, root.asInt());
+  }
+}
+
 JSONTEST_FIXTURE_LOCAL(CharReaderTest, parseSubnormal) {
   // Regression test for #1427: subnormal doubles make operator>> set failbit
   // even though it produced the correctly-rounded value, so they used to fail
@@ -3386,6 +3553,35 @@ JSONTEST_FIXTURE_LOCAL(CharReaderTest, parseString) {
                             "  expecting another \\u token to begin the "
                             "second half of a unicode surrogate pair\n"
                             "See Line 1, Column 12 for detail.\n");
+  }
+  {
+    char const doc[] = R"([ "\uD801\u0041" ])";
+    bool ok = reader->parse(doc, doc + std::strlen(doc), &root, &errs);
+    JSONTEST_ASSERT(!ok);
+    JSONTEST_ASSERT(errs == "* Line 1, Column 3\n"
+                            "  expecting a low surrogate (DC00-DFFF) to "
+                            "complete the unicode surrogate pair\n"
+                            "See Line 1, Column 16 for detail.\n");
+  }
+  {
+    char const doc[] = R"([ "\uDC00" ])";
+    bool ok = reader->parse(doc, doc + std::strlen(doc), &root, &errs);
+    JSONTEST_ASSERT(!ok);
+    JSONTEST_ASSERT(errs == "* Line 1, Column 3\n"
+                            "  unexpected low surrogate (DC00-DFFF); a high "
+                            "surrogate (D800-DBFF) must come first\n"
+                            "See Line 1, Column 10 for detail.\n");
+  }
+  {
+    // The escape hatch: with rejectInvalidSurrogates off, the lenient path
+    // keeps the pre-existing behaviour of passing lone surrogates through.
+    Json::CharReaderBuilder lenient;
+    lenient["rejectInvalidSurrogates"] = false;
+    CharReaderPtr lenientReader(lenient.newCharReader());
+    char const doc[] = R"([ "\uDC00" ])";
+    bool ok = lenientReader->parse(doc, doc + std::strlen(doc), &root, &errs);
+    JSONTEST_ASSERT(ok);
+    JSONTEST_ASSERT(errs.empty());
   }
   {
     char const doc[] = R"([ "\ua3t@" ])";
@@ -3480,6 +3676,29 @@ JSONTEST_FIXTURE_LOCAL(CharReaderTest, parseTrailingCommaWithComment) {
     JSONTEST_ASSERT_EQUAL(2u, root.size());
     JSONTEST_ASSERT_EQUAL(2, root[1]);
     JSONTEST_ASSERT(root[1].hasComment(Json::commentBefore));
+  }
+}
+
+JSONTEST_FIXTURE_LOCAL(CharReaderTest, trailingCommaAfterEmptyKey) {
+  Json::CharReaderBuilder b;
+  Json::Value root;
+  Json::String errs;
+  for (bool allowTrailingCommas : {false, true}) {
+    b["allowTrailingCommas"] = allowTrailingCommas;
+    CharReaderPtr reader(b.newCharReader());
+    for (const char* doc :
+         {R"({"":1,})", R"({"a":0,"":1,})", R"({"nested":{"":1,}})",
+          R"({"":1,/*comment*/})", R"({"a":1,})"}) {
+      bool ok = reader->parse(doc, doc + std::strlen(doc), &root, &errs);
+      JSONTEST_ASSERT_EQUAL(allowTrailingCommas, ok) << doc;
+      JSONTEST_ASSERT_EQUAL(allowTrailingCommas, errs.empty()) << doc;
+    }
+    for (const char* doc :
+         {"{}", R"({"":1})", R"({"a":0,"":1})", R"({"nested":{"":1}})"}) {
+      JSONTEST_ASSERT(reader->parse(doc, doc + std::strlen(doc), &root, &errs))
+          << doc;
+      JSONTEST_ASSERT(errs.empty()) << doc;
+    }
   }
 }
 
@@ -3608,7 +3827,6 @@ JSONTEST_FIXTURE_LOCAL(CharReaderTest, parseWithStackLimit) {
   Json::CharReaderBuilder b;
   Json::Value root;
 
-#if JSON_USE_EXCEPTION
   char const doc[] = R"({ "property" : "value" })";
   {
     b.settings_["stackLimit"] = 2;
@@ -3623,20 +3841,12 @@ JSONTEST_FIXTURE_LOCAL(CharReaderTest, parseWithStackLimit) {
     b.settings_["stackLimit"] = 1;
     CharReaderPtr reader(b.newCharReader());
     Json::String errs;
-    JSONTEST_ASSERT_THROWS(
-        reader->parse(doc, doc + std::strlen(doc), &root, &errs));
+    JSONTEST_ASSERT(!reader->parse(doc, doc + std::strlen(doc), &root, &errs));
+    JSONTEST_ASSERT(
+        errs ==
+        "* Line 1, Column 15\n"
+        "  Exceeded stackLimit for nested object and/or array values.\n");
   }
-  // Default stack limit should reject deeply nested input (regression test for
-  // stack exhaustion from fuzz input like [[[[...]]]])
-  {
-    Json::CharReaderBuilder defaultBuilder;
-    Json::String nested(300, '[');
-    CharReaderPtr reader(defaultBuilder.newCharReader());
-    Json::String errs;
-    JSONTEST_ASSERT_THROWS(reader->parse(
-        nested.data(), nested.data() + nested.size(), &root, &errs));
-  }
-#else
   b.settings_["stackLimit"] = 10;
   CharReaderPtr reader(b.newCharReader());
   {
@@ -3666,7 +3876,38 @@ JSONTEST_FIXTURE_LOCAL(CharReaderTest, parseWithStackLimit) {
     JSONTEST_ASSERT(reader->parse(
         onLimit.data(), onLimit.data() + onLimit.size(), &root, &errs));
   }
-#endif // JSON_USE_EXCEPTION
+  // Default stack limit should reject deeply nested input (regression test for
+  // stack exhaustion from fuzz input like [[[[...]]]])
+  {
+    Json::CharReaderBuilder defaultBuilder;
+    Json::String nested(300, '[');
+    CharReaderPtr defaultReader(defaultBuilder.newCharReader());
+    Json::String errs;
+    JSONTEST_ASSERT(!defaultReader->parse(
+        nested.data(), nested.data() + nested.size(), &root, &errs));
+    JSONTEST_ASSERT(
+        errs ==
+        "* Line 1, Column 257\n"
+        "  Exceeded stackLimit for nested object and/or array values.\n");
+  }
+}
+
+// A nesting depth beyond the configured stackLimit must be reported as a
+// regular parse failure through CharReader::parse, not as an escaping
+// Json::RuntimeError that terminates the process when uncaught.
+JSONTEST_FIXTURE_LOCAL(CharReaderTest, parseDeeplyNestedArrayFailsCleanly) {
+  Json::CharReaderBuilder b;
+  Json::Value root;
+  Json::String nested(1100, '[');
+  CharReaderPtr reader(b.newCharReader());
+  Json::String errs;
+  bool ok =
+      reader->parse(nested.data(), nested.data() + nested.size(), &root, &errs);
+  JSONTEST_ASSERT(!ok);
+  JSONTEST_ASSERT(errs ==
+                  "* Line 1, Column 257\n"
+                  "  Exceeded stackLimit for nested object and/or array "
+                  "values.\n");
 }
 
 JSONTEST_FIXTURE_LOCAL(CharReaderTest, FailedInputStream) {
@@ -3715,6 +3956,35 @@ JSONTEST_FIXTURE_LOCAL(CharReaderTest, testOperator) {
   Json::Value root;
   iss >> root;
   JSONTEST_ASSERT_EQUAL("value", root["property"]);
+}
+
+JSONTEST_FIXTURE_LOCAL(CharReaderTest, testOperatorOnError) {
+  // A malformed document must not abort the process when exceptions are
+  // disabled: operator>> used to call throwRuntimeError unconditionally,
+  // which prints and aborts in that configuration. This is the same abort
+  // #1710 fixed in OurReader::readValue, but for the stream operator.
+#if JSON_USE_EXCEPTION
+  {
+    std::istringstream iss("{invalid json");
+    Json::Value root;
+    JSONTEST_ASSERT_THROWS(iss >> root);
+  }
+#else
+  {
+    std::istringstream iss("{invalid json");
+    Json::Value root;
+    iss >> root;
+    JSONTEST_ASSERT(iss.fail());
+  }
+#endif
+  // A valid document still parses in both configurations.
+  {
+    const std::string styled = R"({ "property" : "value" })";
+    std::istringstream iss(styled);
+    Json::Value root;
+    iss >> root;
+    JSONTEST_ASSERT_EQUAL("value", root["property"]);
+  }
 }
 
 struct CharReaderStrictModeTest : JsonTest::TestCase {};
@@ -4202,6 +4472,28 @@ JSONTEST_FIXTURE_LOCAL(BomTest, notSkipBom) {
   // Detect the BOM, and failed on it.
   JSONTEST_ASSERT(!ok);
   JSONTEST_ASSERT(!errs.empty());
+}
+JSONTEST_FIXTURE_LOCAL(BomTest, strictRootErrorOffsetAfterSkipBom) {
+  // A skipped BOM must not leave the strictRoot error pointing before the
+  // start of the document.
+  for (const Json::String doc : {"\xEF\xBB\xBF", "\xEF\xBB\xBF"
+                                                 "1"}) {
+    Json::CharReaderBuilder b;
+    Json::CharReaderBuilder::strictMode(&b.settings_);
+    CharReaderPtr reader(b.newCharReader());
+    Json::Value root;
+    Json::String errs;
+    bool ok = reader->parse(doc.data(), doc.data() + doc.size(), &root, &errs);
+    JSONTEST_ASSERT(!ok);
+    auto errors = reader->getStructuredErrors();
+    JSONTEST_ASSERT(!errors.empty());
+    for (const auto& error : errors) {
+      JSONTEST_ASSERT(error.offset_start >= 0);
+      JSONTEST_ASSERT(error.offset_start <= error.offset_limit);
+      JSONTEST_ASSERT(error.offset_limit <=
+                      static_cast<std::ptrdiff_t>(doc.size()));
+    }
+  }
 }
 
 struct IteratorTest : JsonTest::TestCase {};
