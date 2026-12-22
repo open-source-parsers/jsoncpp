@@ -2074,6 +2074,12 @@ bool CharReader::parse(char const* beginDoc, char const* endDoc, Value* root,
 
 bool parseFromStream(CharReader::Factory const& fact, IStream& sin, Value* root,
                      String* errs) {
+  // Reading directly from rdbuf() bypasses the input stream's error flags.
+  if (sin.fail()) {
+    if (errs)
+      *errs = "Input stream is in a failed state.";
+    return false;
+  }
   OStringStream ssin;
   ssin << sin.rdbuf();
   String doc = std::move(ssin).str();
@@ -2085,6 +2091,8 @@ bool parseFromStream(CharReader::Factory const& fact, IStream& sin, Value* root,
 }
 
 IStream& operator>>(IStream& sin, Value& root) {
+  if (sin.fail())
+    return sin;
   CharReaderBuilder b;
   String errs;
   bool ok = parseFromStream(b, sin, &root, &errs);

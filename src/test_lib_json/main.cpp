@@ -3910,6 +3910,46 @@ JSONTEST_FIXTURE_LOCAL(CharReaderTest, parseDeeplyNestedArrayFailsCleanly) {
                   "values.\n");
 }
 
+JSONTEST_FIXTURE_LOCAL(CharReaderTest, FailedInputStream) {
+  Json::CharReaderBuilder builder;
+  Json::IStringStream input("{\"ok\":true}");
+  Json::Value root(42);
+  Json::String errors;
+  input.setstate(std::ios::failbit);
+
+  JSONTEST_ASSERT(!Json::parseFromStream(builder, input, &root, &errors));
+  JSONTEST_ASSERT(!errors.empty());
+  JSONTEST_ASSERT(root == Json::Value(42));
+  JSONTEST_ASSERT(input.fail());
+
+  input.clear();
+  JSONTEST_ASSERT(Json::parseFromStream(builder, input, &root, &errors));
+  JSONTEST_ASSERT(root["ok"].asBool());
+}
+
+JSONTEST_FIXTURE_LOCAL(CharReaderTest, BadInputStreamWithoutErrors) {
+  Json::CharReaderBuilder builder;
+  Json::IStringStream input("true");
+  Json::Value root(false);
+  input.setstate(std::ios::badbit);
+
+  JSONTEST_ASSERT(!Json::parseFromStream(builder, input, &root, nullptr));
+  JSONTEST_ASSERT(!root.asBool());
+}
+
+JSONTEST_FIXTURE_LOCAL(CharReaderTest, FailedInputStreamExtraction) {
+  Json::IStringStream input("true");
+  Json::Value root(false);
+  input.setstate(std::ios::failbit);
+  input >> root;
+  JSONTEST_ASSERT(input.fail());
+  JSONTEST_ASSERT(!root.asBool());
+
+  input.clear();
+  input >> root;
+  JSONTEST_ASSERT(root.asBool());
+}
+
 JSONTEST_FIXTURE_LOCAL(CharReaderTest, testOperator) {
   const std::string styled = R"({ "property" : "value" })";
   std::istringstream iss(styled);
