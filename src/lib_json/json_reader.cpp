@@ -122,8 +122,8 @@ bool Reader::parse(const char* beginDoc, const char* endDoc, Value& root,
       // Set error location to start of doc, ideally should be first token found
       // in doc
       token.type_ = tokenError;
-      token.start_ = beginDoc;
-      token.end_ = endDoc;
+      token.start_ = begin_;
+      token.end_ = end_;
       addError(
           "A valid JSON document must be either an array or an object value.",
           token);
@@ -437,7 +437,8 @@ bool Reader::readObject(Token& token) {
   currentValue().swapPayload(init);
   currentValue().setOffsetStart(token.start_ - begin_);
   while (readTokenSkippingComments(tokenName)) {
-    if (tokenName.type_ == tokenObjectEnd && name.empty()) // empty object
+    if (tokenName.type_ == tokenObjectEnd &&
+        currentValue().empty()) // empty object
       return true;
     name.clear();
     if (tokenName.type_ == tokenString) {
@@ -482,6 +483,18 @@ bool Reader::readArray(Token& token) {
   currentValue().swapPayload(init);
   currentValue().setOffsetStart(token.start_ - begin_);
   skipSpaces();
+  if (features_.allowComments_) {
+    while (current_ != end_ && *current_ == '/' && (current_ + 1) != end_ &&
+           (current_[1] == '/' || current_[1] == '*')) {
+      Token comment;
+      if (!readToken(comment)) {
+        return addErrorAndRecover(
+            "Syntax error: value, object or array expected.", comment,
+            tokenArrayEnd);
+      }
+      skipSpaces();
+    }
+  }
   if (current_ != end_ && *current_ == ']') // empty array
   {
     Token endArray;
@@ -530,6 +543,10 @@ bool Reader::decodeNumber(Token& token, Value& decoded) {
   bool isNegative = *current == '-';
   if (isNegative)
     ++current;
+  // A number token that is only a sign (e.g. "-") carries no digits; the loop
+  // below never runs and would otherwise decode it as zero. Reject it.
+  if (current == token.end_)
+    return false;
   // TODO: Help the compiler do the div and mod at compile time or get rid of
   // them.
   Value::LargestUInt maxIntegerValue =
@@ -861,6 +878,7 @@ public:
   bool failIfExtra_;
   bool rejectDupKeys_;
   bool allowSpecialFloats_;
+  bool rejectInvalidSurrogates_;
   bool skipBom_;
   size_t stackLimit_;
 }; // OurFeatures
@@ -1037,8 +1055,8 @@ bool OurReader::parse(const char* beginDoc, const char* endDoc, Value& root,
       // Set error location to start of doc, ideally should be first token found
       // in doc
       token.type_ = tokenError;
-      token.start_ = beginDoc;
-      token.end_ = endDoc;
+      token.start_ = begin_;
+      token.end_ = end_;
       addError(
           "A valid JSON document must be either an array or an object value.",
           token);
@@ -1051,16 +1069,15 @@ bool OurReader::parse(const char* beginDoc, const char* endDoc, Value& root,
 bool OurReader::readValue() {
   Token token;
   if (nodes_.size() > features_.stackLimit_) {
-#if JSON_USE_EXCEPTION
-    throwRuntimeError("Exceeded stackLimit in readValue().");
-#else
-    // throwRuntimeError aborts. Don't abort here.
+    // Exceeding the nesting limit is a parse failure, not a crash: report it
+    // through the error collection instead of throwing, so that parsing
+    // overly deep input returns false with a message rather than aborting
+    // the process when the exception is not caught.
     token.start_ = current_;
     token.end_ = current_;
     token.type_ = tokenError;
     return addError(
         "Exceeded stackLimit for nested object and/or array values.", token);
-#endif
   }
   readTokenSkippingComments(token);
   bool successful = true;
@@ -1477,7 +1494,7 @@ bool OurReader::readObject(Token& token) {
   currentValue().setOffsetStart(token.start_ - begin_);
   while (readTokenSkippingComments(tokenName)) {
     if (tokenName.type_ == tokenObjectEnd &&
-        (name.empty() ||
+        (currentValue().empty() ||
          features_.allowTrailingCommas_)) // empty object or trailing comma
       return true;
     name.clear();
@@ -1585,6 +1602,10 @@ bool OurReader::decodeNumber(Token& token, Value& decoded) {
   if (isNegative) {
     ++current;
   }
+  // A number token that is only a sign (e.g. "-") carries no digits; the loop
+  // below never runs and would otherwise decode it as zero. Reject it.
+  if (current == token.end_)
+    return false;
 
   // We assume we can represent the largest and smallest integer types as
   // unsigned integers with separate sign. This is only true if they can fit
@@ -1769,6 +1790,11 @@ bool OurReader::decodeUnicodeCodePoint(Token& token, Location& current,
     if (*(current++) == '\\' && *(current++) == 'u') {
       unsigned int surrogatePair;
       if (decodeUnicodeEscapeSequence(token, current, end, surrogatePair)) {
+        if (features_.rejectInvalidSurrogates_ &&
+            (surrogatePair < 0xDC00 || surrogatePair > 0xDFFF))
+          return addError("expecting a low surrogate (DC00-DFFF) to complete "
+                          "the unicode surrogate pair",
+                          token, current);
         unicode = 0x10000 + ((unicode & 0x3FF) << 10) + (surrogatePair & 0x3FF);
       } else
         return false;
@@ -1776,6 +1802,11 @@ bool OurReader::decodeUnicodeCodePoint(Token& token, Location& current,
       return addError("expecting another \\u token to begin the second half of "
                       "a unicode surrogate pair",
                       token, current);
+  } else if (features_.rejectInvalidSurrogates_ && unicode >= 0xDC00 &&
+             unicode <= 0xDFFF) {
+    return addError("unexpected low surrogate (DC00-DFFF); a high surrogate "
+                    "(D800-DBFF) must come first",
+                    token, current);
   }
   return true;
 }
@@ -1950,6 +1981,8 @@ CharReader* CharReaderBuilder::newCharReader() const {
   features.failIfExtra_ = settings_["failIfExtra"].asBool();
   features.rejectDupKeys_ = settings_["rejectDupKeys"].asBool();
   features.allowSpecialFloats_ = settings_["allowSpecialFloats"].asBool();
+  features.rejectInvalidSurrogates_ =
+      settings_["rejectInvalidSurrogates"].asBool();
   features.skipBom_ = settings_["skipBom"].asBool();
   return new OurCharReader(collectComments, features);
 }
@@ -1967,6 +2000,7 @@ bool CharReaderBuilder::validate(Json::Value* invalid) const {
       "failIfExtra",
       "rejectDupKeys",
       "allowSpecialFloats",
+      "rejectInvalidSurrogates",
       "skipBom",
   };
   for (auto si = settings_.begin(); si != settings_.end(); ++si) {
@@ -1997,6 +2031,7 @@ void CharReaderBuilder::strictMode(Json::Value* settings) {
   (*settings)["failIfExtra"] = true;
   (*settings)["rejectDupKeys"] = true;
   (*settings)["allowSpecialFloats"] = false;
+  (*settings)["rejectInvalidSurrogates"] = true;
   (*settings)["skipBom"] = true;
   //! [CharReaderBuilderStrictMode]
 }
@@ -2014,6 +2049,7 @@ void CharReaderBuilder::setDefaults(Json::Value* settings) {
   (*settings)["failIfExtra"] = false;
   (*settings)["rejectDupKeys"] = false;
   (*settings)["allowSpecialFloats"] = false;
+  (*settings)["rejectInvalidSurrogates"] = true;
   (*settings)["skipBom"] = true;
   //! [CharReaderBuilderDefaults]
 }
@@ -2030,6 +2066,7 @@ void CharReaderBuilder::ecma404Mode(Json::Value* settings) {
   (*settings)["failIfExtra"] = true;
   (*settings)["rejectDupKeys"] = false;
   (*settings)["allowSpecialFloats"] = false;
+  (*settings)["rejectInvalidSurrogates"] = false;
   (*settings)["skipBom"] = false;
   //! [CharReaderBuilderECMA404Mode]
 }
@@ -2049,6 +2086,12 @@ bool CharReader::parse(char const* beginDoc, char const* endDoc, Value* root,
 
 bool parseFromStream(CharReader::Factory const& fact, IStream& sin, Value* root,
                      String* errs) {
+  // Reading directly from rdbuf() bypasses the input stream's error flags.
+  if (sin.fail()) {
+    if (errs)
+      *errs = "Input stream is in a failed state.";
+    return false;
+  }
   OStringStream ssin;
   ssin << sin.rdbuf();
   String doc = std::move(ssin).str();
@@ -2060,11 +2103,19 @@ bool parseFromStream(CharReader::Factory const& fact, IStream& sin, Value* root,
 }
 
 IStream& operator>>(IStream& sin, Value& root) {
+  if (sin.fail())
+    return sin;
   CharReaderBuilder b;
   String errs;
   bool ok = parseFromStream(b, sin, &root, &errs);
   if (!ok) {
+#if JSON_USE_EXCEPTION
     throwRuntimeError(errs);
+#else
+    // throwRuntimeError aborts. Don't abort here: report the parse
+    // failure through the stream, like any other input failure.
+    sin.setstate(std::ios::failbit);
+#endif
   }
   return sin;
 }
