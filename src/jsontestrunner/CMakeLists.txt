@@ -63,6 +63,10 @@ if(PYTHONINTERP_FOUND)
         WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
     )
 
+    add_test(NAME jsoncpp_runner_arguments
+        COMMAND "${PYTHON_EXECUTABLE}" -B "${TEST_DIR}/test_runjsontests.py"
+    )
+
     # Both tests share output files, need to prevent collision when running tests via ctest -j
     set_tests_properties(jsoncpp_readerwriter jsoncpp_readerwriter_json_checker
         PROPERTIES RESOURCE_LOCK "test_data_files"

@@ -2211,6 +2211,32 @@ JSONTEST_FIXTURE_LOCAL(ValueTest, CommentBefore) {
   }
 }
 
+JSONTEST_FIXTURE_LOCAL(ValueTest, toStyledStringWithBuilder) {
+  Json::Value val(1);
+  val.setComment(Json::String("// comment"), Json::commentBefore);
+  Json::StreamWriterBuilder wbuilder;
+  JSONTEST_ASSERT_STRING_EQUAL("\n// comment\n1\n",
+                               val.toStyledString(wbuilder));
+  wbuilder.settings_["commentStyle"] = "None";
+  JSONTEST_ASSERT_STRING_EQUAL("1\n", val.toStyledString(wbuilder));
+
+  Json::Value obj;
+  obj["a"] = 1;
+  wbuilder.settings_["indentation"] = "";
+  JSONTEST_ASSERT_STRING_EQUAL("{\"a\":1}\n", obj.toStyledString(wbuilder));
+}
+
+JSONTEST_FIXTURE_LOCAL(ValueTest, toStyledStringWithPrecision) {
+  Json::Value val(3.14159265);
+  JSONTEST_ASSERT_STRING_EQUAL(
+      "3.14\n", val.toStyledString(2, Json::PrecisionType::decimalPlaces));
+  JSONTEST_ASSERT_STRING_EQUAL(
+      "3.1\n", val.toStyledString(2, Json::PrecisionType::significantDigits));
+  JSONTEST_ASSERT_STRING_EQUAL(
+      val.toStyledString(17, Json::PrecisionType::significantDigits),
+      val.toStyledString(100, Json::PrecisionType::significantDigits));
+}
+
 JSONTEST_FIXTURE_LOCAL(ValueTest, zeroes) {
   char const cstr[] = "h\0i";
   Json::String binary(cstr, sizeof(cstr)); // include trailing 0
@@ -3218,6 +3244,11 @@ struct ReaderTest : JsonTest::TestCase {
   }
 
   template <typename Input>
+  void checkParse(Input&& input, bool collectComments) {
+    JSONTEST_ASSERT(reader->parse(input, root, collectComments));
+  }
+
+  template <typename Input>
   void
   checkParse(Input&& input,
              const std::vector<Json::Reader::StructuredError>& structured) {
@@ -3231,6 +3262,11 @@ struct ReaderTest : JsonTest::TestCase {
                   const Json::String& formatted) {
     checkParse(input, structured);
     JSONTEST_ASSERT_EQUAL(formatted, reader->getFormattedErrorMessages());
+  }
+
+  template <typename Input>
+  void checkParseFailure(Input&& input, bool collectComments) {
+    JSONTEST_ASSERT(!reader->parse(input, root, collectComments));
   }
 
   std::unique_ptr<Json::Reader> reader{new Json::Reader()};
@@ -3315,6 +3351,87 @@ JSONTEST_FIXTURE_LOCAL(ReaderTest, parseComment) {
       R"({ /*commentBeforeValue*/ "property" : "value" }//commentAfterValue)"
       "\n");
   checkParse(" true //comment1\n//comment2\r//comment3\r\n");
+}
+
+JSONTEST_FIXTURE_LOCAL(ReaderTest, parseEmptyArrayWithComments) {
+  for (bool collectComments : {false, true}) {
+    for (const auto& doc :
+         {std::string("[ // line\n]"), std::string("[ /* block */ ]"),
+          std::string("[ // one\n/* two */ ]"),
+          std::string("{\"list\":[ // line\n]}"),
+          std::string("{\"list\":[ /* block */ ]}"),
+          std::string("{\"list\":[ // one\n/* two */ ]}")}) {
+      root = Json::Value();
+      checkParse(doc, collectComments);
+
+      const Json::Value& arrayValue =
+          doc[0] == '[' ? root : root[Json::StaticString("list")];
+      const std::size_t arrayStart = doc.find('[');
+      const std::size_t arrayLimit = doc.rfind(']') + 1;
+      JSONTEST_ASSERT(arrayValue.isArray());
+      JSONTEST_ASSERT_EQUAL(0U, arrayValue.size());
+      JSONTEST_ASSERT(!arrayValue.isValidIndex(0));
+      JSONTEST_ASSERT_EQUAL(static_cast<int>(arrayStart),
+                            arrayValue.getOffsetStart());
+      JSONTEST_ASSERT_EQUAL(static_cast<int>(arrayLimit),
+                            arrayValue.getOffsetLimit());
+    }
+  }
+}
+
+JSONTEST_FIXTURE_LOCAL(ReaderTest, parseArrayCommentBehaviorUnchanged) {
+  {
+    std::string doc = "[ /* before one */ 1 ]";
+    const std::size_t valueStart = doc.find('1');
+    const std::size_t valueLimit = valueStart + 1;
+    for (bool collectComments : {false, true}) {
+      root = Json::Value();
+      checkParse(doc, collectComments);
+      JSONTEST_ASSERT_EQUAL(1U, root.size());
+      JSONTEST_ASSERT_EQUAL(1, root[0].asInt());
+      JSONTEST_ASSERT_EQUAL(static_cast<int>(valueStart),
+                            root[0].getOffsetStart());
+      JSONTEST_ASSERT_EQUAL(static_cast<int>(valueLimit),
+                            root[0].getOffsetLimit());
+      JSONTEST_ASSERT_EQUAL(collectComments,
+                            root[0].hasComment(Json::commentBefore));
+      if (collectComments) {
+        JSONTEST_ASSERT_STRING_EQUAL("/* before one */",
+                                     root[0].getComment(Json::commentBefore));
+      }
+    }
+  }
+  {
+    std::string doc = "// before\n[]// after\n";
+    root = Json::Value();
+    checkParse(doc, true);
+    JSONTEST_ASSERT(root.hasComment(Json::commentBefore));
+    JSONTEST_ASSERT_STRING_EQUAL("// before",
+                                 root.getComment(Json::commentBefore));
+    JSONTEST_ASSERT(root.hasComment(Json::commentAfterOnSameLine));
+    JSONTEST_ASSERT_STRING_EQUAL("// after",
+                                 root.getComment(Json::commentAfterOnSameLine));
+  }
+}
+
+JSONTEST_FIXTURE_LOCAL(ReaderTest, parseEmptyArrayCommentsDisallowed) {
+  Json::Features features = Json::Features::all();
+  features.allowComments_ = false;
+  setFeatures(features);
+
+  root = Json::Value();
+  checkParseFailure("[ // comment\n]", true);
+
+  root = Json::Value();
+  checkParseFailure("[ /* comment */ ]", false);
+}
+
+JSONTEST_FIXTURE_LOCAL(ReaderTest, parseEmptyArrayWithUnterminatedComment) {
+  root = Json::Value();
+  checkParseFailure("[ /*", true);
+  JSONTEST_ASSERT(root.isArray());
+  JSONTEST_ASSERT_EQUAL(0U, root.size());
+  JSONTEST_ASSERT(!root.isValidIndex(0));
 }
 
 JSONTEST_FIXTURE_LOCAL(ReaderTest, streamParseWithNoErrors) {
@@ -4002,6 +4119,46 @@ JSONTEST_FIXTURE_LOCAL(CharReaderTest, parseDeeplyNestedArrayFailsCleanly) {
                   "* Line 1, Column 257\n"
                   "  Exceeded stackLimit for nested object and/or array "
                   "values.\n");
+}
+
+JSONTEST_FIXTURE_LOCAL(CharReaderTest, FailedInputStream) {
+  Json::CharReaderBuilder builder;
+  Json::IStringStream input("{\"ok\":true}");
+  Json::Value root(42);
+  Json::String errors;
+  input.setstate(std::ios::failbit);
+
+  JSONTEST_ASSERT(!Json::parseFromStream(builder, input, &root, &errors));
+  JSONTEST_ASSERT(!errors.empty());
+  JSONTEST_ASSERT(root == Json::Value(42));
+  JSONTEST_ASSERT(input.fail());
+
+  input.clear();
+  JSONTEST_ASSERT(Json::parseFromStream(builder, input, &root, &errors));
+  JSONTEST_ASSERT(root["ok"].asBool());
+}
+
+JSONTEST_FIXTURE_LOCAL(CharReaderTest, BadInputStreamWithoutErrors) {
+  Json::CharReaderBuilder builder;
+  Json::IStringStream input("true");
+  Json::Value root(false);
+  input.setstate(std::ios::badbit);
+
+  JSONTEST_ASSERT(!Json::parseFromStream(builder, input, &root, nullptr));
+  JSONTEST_ASSERT(!root.asBool());
+}
+
+JSONTEST_FIXTURE_LOCAL(CharReaderTest, FailedInputStreamExtraction) {
+  Json::IStringStream input("true");
+  Json::Value root(false);
+  input.setstate(std::ios::failbit);
+  input >> root;
+  JSONTEST_ASSERT(input.fail());
+  JSONTEST_ASSERT(!root.asBool());
+
+  input.clear();
+  input >> root;
+  JSONTEST_ASSERT(root.asBool());
 }
 
 JSONTEST_FIXTURE_LOCAL(CharReaderTest, testOperator) {

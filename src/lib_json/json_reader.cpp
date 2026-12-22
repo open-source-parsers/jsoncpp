@@ -483,6 +483,18 @@ bool Reader::readArray(Token& token) {
   currentValue().swapPayload(init);
   currentValue().setOffsetStart(token.start_ - begin_);
   skipSpaces();
+  if (features_.allowComments_) {
+    while (current_ != end_ && *current_ == '/' && (current_ + 1) != end_ &&
+           (current_[1] == '/' || current_[1] == '*')) {
+      Token comment;
+      if (!readToken(comment)) {
+        return addErrorAndRecover(
+            "Syntax error: value, object or array expected.", comment,
+            tokenArrayEnd);
+      }
+      skipSpaces();
+    }
+  }
   if (current_ != end_ && *current_ == ']') // empty array
   {
     Token endArray;
@@ -2075,6 +2087,12 @@ bool CharReader::parse(char const* beginDoc, char const* endDoc, Value* root,
 
 bool parseFromStream(CharReader::Factory const& fact, IStream& sin, Value* root,
                      String* errs) {
+  // Reading directly from rdbuf() bypasses the input stream's error flags.
+  if (sin.fail()) {
+    if (errs)
+      *errs = "Input stream is in a failed state.";
+    return false;
+  }
   OStringStream ssin;
   ssin << sin.rdbuf();
   String doc = std::move(ssin).str();
@@ -2086,6 +2104,8 @@ bool parseFromStream(CharReader::Factory const& fact, IStream& sin, Value* root,
 }
 
 IStream& operator>>(IStream& sin, Value& root) {
+  if (sin.fail())
+    return sin;
   CharReaderBuilder b;
   String errs;
   bool ok = parseFromStream(b, sin, &root, &errs);
