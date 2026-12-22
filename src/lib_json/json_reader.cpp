@@ -49,6 +49,72 @@ namespace Json {
 
 using CharReaderPtr = std::unique_ptr<CharReader>;
 
+// Classifies a token after a failed floating-point extraction in
+// decodeDouble(). Distinguishes malformed tokens from overflow and underflow
+// (e.g. MSVC sets failbit without writing max()/lowest() on overflow, and
+// standard libraries set failbit and leave 0.0 on extreme underflow such as
+// 1e-400 or 1e-9999).
+enum class NumberParseFailure { Malformed, Overflow, Underflow };
+
+NumberParseFailure classifyFailedJsonNumber(const char* begin,
+                                            const char* end) {
+  const char* p = begin;
+  if (p != end && *p == '-')
+    ++p;
+  if (p == end || *p < '0' || *p > '9')
+    return NumberParseFailure::Malformed;
+
+  bool hasNonZero = false;
+  long long sciExp = 0;
+  while (p != end && *p >= '0' && *p <= '9') {
+    if (hasNonZero) {
+      if (sciExp < 1000000000LL)
+        ++sciExp;
+    } else if (*p != '0') {
+      hasNonZero = true;
+    }
+    ++p;
+  }
+  if (p != end && *p == '.') {
+    ++p;
+    if (p == end || *p < '0' || *p > '9')
+      return NumberParseFailure::Malformed;
+    while (p != end && *p >= '0' && *p <= '9') {
+      if (!hasNonZero) {
+        if (sciExp > -1000000000LL)
+          --sciExp;
+        if (*p != '0')
+          hasNonZero = true;
+      }
+      ++p;
+    }
+  }
+  long long expVal = 0;
+  bool expNegative = false;
+  if (p != end && (*p == 'e' || *p == 'E')) {
+    ++p;
+    if (p != end && (*p == '+' || *p == '-')) {
+      expNegative = (*p == '-');
+      ++p;
+    }
+    if (p == end || *p < '0' || *p > '9')
+      return NumberParseFailure::Malformed;
+    while (p != end && *p >= '0' && *p <= '9') {
+      if (expVal < 1000000000LL)
+        expVal = expVal * 10 + (*p - '0');
+      ++p;
+    }
+  }
+  if (p != end)
+    return NumberParseFailure::Malformed;
+  if (!hasNonZero)
+    return NumberParseFailure::Underflow;
+
+  const long long totalExp = sciExp + (expNegative ? -expVal : expVal);
+  return totalExp < 0 ? NumberParseFailure::Underflow
+                      : NumberParseFailure::Overflow;
+}
+
 // Implementation of class Features
 // ////////////////////////////////
 
@@ -604,12 +670,30 @@ bool Reader::decodeDouble(Token& token, Value& decoded) {
     // operator>> sets failbit for a subnormal result (underflow) even though
     // it produced the correctly-rounded value, which made such numbers fail to
     // parse back after jsoncpp serialized them. Keep a subnormal value instead
-    // of rejecting it. See issue #1427. Other failures -- malformed numbers
-    // like "0e" or "0e+", or non-numbers -- leave the value at zero/non-finite
-    // and are still rejected.
-    else if (!std::isinf(value) && std::fpclassify(value) != FP_SUBNORMAL)
-      return addError(
-          "'" + String(token.start_, token.end_) + "' is not a number.", token);
+    // of rejecting it. See issue #1427.
+    else if (std::fpclassify(value) == FP_SUBNORMAL) {
+      // keep the correctly-rounded subnormal value
+    }
+    // Some standard libraries (e.g. MSVC) set failbit on overflow without
+    // writing the max()/lowest() sentinels, leaving `value` untouched, and
+    // standard libraries set failbit while leaving 0.0 on extreme underflow
+    // (e.g. 1e-400, 1e-9999). Classify well-formed numbers by exponent so
+    // overflow maps to +/-infinity and underflow maps to +/-0.0 identically
+    // everywhere (see issues #1446 and #1405).
+    else {
+      const NumberParseFailure failure =
+          classifyFailedJsonNumber(token.start_, token.end_);
+      if (failure == NumberParseFailure::Overflow) {
+        value = *token.start_ == '-' ? -std::numeric_limits<double>::infinity()
+                                     : std::numeric_limits<double>::infinity();
+      } else if (failure == NumberParseFailure::Underflow) {
+        value = *token.start_ == '-' ? -0.0 : 0.0;
+      } else {
+        return addError("'" + String(token.start_, token.end_) +
+                            "' is not a number.",
+                        token);
+      }
+    }
   }
   decoded = value;
   return true;
@@ -1699,12 +1783,30 @@ bool OurReader::decodeDouble(Token& token, Value& decoded) {
     // operator>> sets failbit for a subnormal result (underflow) even though
     // it produced the correctly-rounded value, which made such numbers fail to
     // parse back after jsoncpp serialized them. Keep a subnormal value instead
-    // of rejecting it. See issue #1427. Other failures -- malformed numbers
-    // like "0e" or "0e+", or non-numbers -- leave the value at zero/non-finite
-    // and are still rejected.
-    else if (!std::isinf(value) && std::fpclassify(value) != FP_SUBNORMAL)
-      return addError(
-          "'" + String(token.start_, token.end_) + "' is not a number.", token);
+    // of rejecting it. See issue #1427.
+    else if (std::fpclassify(value) == FP_SUBNORMAL) {
+      // keep the correctly-rounded subnormal value
+    }
+    // Some standard libraries (e.g. MSVC) set failbit on overflow without
+    // writing the max()/lowest() sentinels, leaving `value` untouched, and
+    // standard libraries set failbit while leaving 0.0 on extreme underflow
+    // (e.g. 1e-400, 1e-9999). Classify well-formed numbers by exponent so
+    // overflow maps to +/-infinity and underflow maps to +/-0.0 identically
+    // everywhere (see issues #1446 and #1405).
+    else {
+      const NumberParseFailure failure =
+          classifyFailedJsonNumber(token.start_, token.end_);
+      if (failure == NumberParseFailure::Overflow) {
+        value = *token.start_ == '-' ? -std::numeric_limits<double>::infinity()
+                                     : std::numeric_limits<double>::infinity();
+      } else if (failure == NumberParseFailure::Underflow) {
+        value = *token.start_ == '-' ? -0.0 : 0.0;
+      } else {
+        return addError("'" + String(token.start_, token.end_) +
+                            "' is not a number.",
+                        token);
+      }
+    }
   }
   decoded = value;
   return true;
