@@ -1350,16 +1350,13 @@ bool Value::removeIndex(ArrayIndex index, Value* removed) {
   }
   if (removed)
     *removed = std::move(it->second);
-  ArrayIndex oldSize = size();
-  // shift left all items left, into the place of the "removed"
-  for (ArrayIndex i = index; i < (oldSize - 1); ++i) {
-    CZString keey(i);
-    (*value_.map_)[keey] = (*this)[i + 1];
+  // Array keys are consecutive. Move the values, keeping the keys in place.
+  auto next = it;
+  while (++next != value_.map_->end()) {
+    it->second = std::move(next->second);
+    it = next;
   }
-  // erase the last one ("leftover")
-  CZString keyLast(oldSize - 1);
-  auto itLast = value_.map_->find(keyLast);
-  value_.map_->erase(itLast);
+  value_.map_->erase(it);
   return true;
 }
 

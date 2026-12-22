@@ -481,6 +481,32 @@ JSONTEST_FIXTURE_LOCAL(ValueTest, arrays) {
   JSONTEST_ASSERT_EQUAL(false, array1_.removeIndex(2, &got)); // gone now
 }
 
+JSONTEST_FIXTURE_LOCAL(ValueTest, removeIndexShiftsValues) {
+  Json::Value array;
+  array.append(1);
+  array.append("removed");
+  array[2]["nested"].append(42);
+  array[2].setComment(Json::String("// keep"), Json::commentBefore);
+  array[2].setOffsetStart(10);
+  array.append(4);
+
+  Json::Value removed("old value");
+  JSONTEST_ASSERT(array.removeIndex(1, &removed));
+  JSONTEST_ASSERT_EQUAL(Json::Value("removed"), removed);
+  JSONTEST_ASSERT_EQUAL(3U, array.size());
+  JSONTEST_ASSERT_EQUAL(Json::Value(1), array[0]);
+  JSONTEST_ASSERT_EQUAL(Json::Value(42), array[1]["nested"][0]);
+  JSONTEST_ASSERT_EQUAL(Json::String("// keep"),
+                        array[1].getComment(Json::commentBefore));
+  JSONTEST_ASSERT_EQUAL(10, array[1].getOffsetStart());
+  JSONTEST_ASSERT_EQUAL(Json::Value(4), array[2]);
+
+  JSONTEST_ASSERT(array.removeIndex(0, nullptr));
+  JSONTEST_ASSERT_EQUAL(2U, array.size());
+  JSONTEST_ASSERT_EQUAL(Json::Value(42), array[0]["nested"][0]);
+  JSONTEST_ASSERT_EQUAL(Json::Value(4), array[1]);
+}
+
 JSONTEST_FIXTURE_LOCAL(ValueTest, resizeArray) {
   Json::Value array;
   {
