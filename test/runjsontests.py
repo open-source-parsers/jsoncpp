@@ -65,8 +65,11 @@ class FailError(Exception):
         super(Exception, self).__init__(msg)
 
 def isInt64Enabled(jsontest_executable_path):
-    process = subprocess.Popen([jsontest_executable_path, '--json-config'],
-                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        process = subprocess.Popen([jsontest_executable_path, '--json-config'],
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    except OSError:
+        return True
     output, errors = process.communicate()
     configuration = output.decode('utf-8').strip()
     # The existing --json-config command exits with the usage status (3).
