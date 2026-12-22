@@ -695,6 +695,43 @@ JSONTEST_FIXTURE_LOCAL(ValueTest, null) {
   JSONTEST_ASSERT_EQUAL(!object1_, false);
 }
 
+JSONTEST_FIXTURE_LOCAL(ValueTest, insertMovedValueFromSameArray) {
+  const struct {
+    Json::ArrayIndex source;
+    Json::ArrayIndex index;
+    const char* expected[4];
+  } cases[] = {
+      {0, 0, {"a", nullptr, "b", "c"}}, {1, 0, {"b", "a", nullptr, "c"}},
+      {2, 0, {"c", "a", "b", nullptr}}, {0, 1, {nullptr, "a", "b", "c"}},
+      {1, 1, {"a", "b", nullptr, "c"}}, {2, 1, {"a", "c", "b", nullptr}},
+      {0, 2, {nullptr, "b", "a", "c"}}, {1, 2, {"a", nullptr, "b", "c"}},
+      {2, 2, {"a", "b", "c", nullptr}}, {0, 3, {nullptr, "b", "c", "a"}},
+      {1, 3, {"a", nullptr, "c", "b"}}, {2, 3, {"a", "b", nullptr, "c"}},
+  };
+  for (const auto& c : cases) {
+    Json::Value array(Json::arrayValue);
+    array.append("a");
+    array.append("b");
+    array.append("c");
+    Json::Value expected(Json::arrayValue);
+    for (const char* value : c.expected) {
+      expected.append(value ? Json::Value(value) : Json::Value{});
+    }
+    JSONTEST_ASSERT(array.insert(c.index, std::move(array[c.source])));
+    JSONTEST_ASSERT(expected == array)
+        << "source: " << c.source << ", index: " << c.index
+        << "\nExpected: " << expected << "\nActual: " << array;
+  }
+}
+
+JSONTEST_FIXTURE_LOCAL(ValueTest, insertInvalidIndexPreservesMovedValue) {
+  Json::Value array(Json::arrayValue);
+  array.append("a");
+  JSONTEST_ASSERT(!array.insert(2, std::move(array[0])));
+  JSONTEST_ASSERT_EQUAL(1u, array.size());
+  JSONTEST_ASSERT_EQUAL("a", array[0]);
+}
+
 JSONTEST_FIXTURE_LOCAL(ValueTest, strings) {
   JSONTEST_ASSERT_EQUAL(Json::stringValue, string1_.type());
 
@@ -709,6 +746,19 @@ JSONTEST_FIXTURE_LOCAL(ValueTest, strings) {
 
   // Non-empty string not okay
   JSONTEST_ASSERT(!string1_.isConvertibleTo(Json::nullValue));
+
+  JSONTEST_ASSERT(
+      Json::Value(Json::stringValue).isConvertibleTo(Json::nullValue));
+  JSONTEST_ASSERT(
+      Json::Value(Json::StaticString("")).isConvertibleTo(Json::nullValue));
+  JSONTEST_ASSERT(!Json::Value(Json::StaticString("text"))
+                       .isConvertibleTo(Json::nullValue));
+  JSONTEST_ASSERT(
+      !Json::Value(Json::String(1, '\0')).isConvertibleTo(Json::nullValue));
+  JSONTEST_ASSERT(
+      !Json::Value(Json::String(4096, '\0')).isConvertibleTo(Json::nullValue));
+  JSONTEST_ASSERT(
+      !Json::Value(Json::String(4096, 'x')).isConvertibleTo(Json::nullValue));
 
   // Always okay
   JSONTEST_ASSERT(string1_.isConvertibleTo(Json::stringValue));
@@ -1532,6 +1582,13 @@ JSONTEST_FIXTURE_LOCAL(ValueTest, nonIntegers) {
   JSONTEST_ASSERT_EQUAL(true, val.asBool());
   JSONTEST_ASSERT_EQUAL("1.5", val.asString());
 
+  // Below one: truncates to the lowest unsigned value, like 1.5 truncates to 1
+  val = Json::Value(0.5);
+
+  JSONTEST_ASSERT(val.isConvertibleTo(Json::uintValue));
+  JSONTEST_ASSERT_EQUAL(0, val.asUInt());
+  JSONTEST_ASSERT_EQUAL(0, val.asLargestUInt());
+
   // Small negative number
   val = Json::Value(-1.5);
 
@@ -1999,6 +2056,32 @@ JSONTEST_FIXTURE_LOCAL(ValueTest, typeChecksThrowExceptions) {
 
 #endif // JSON_USE_EXCEPTION
 }
+
+#if defined(JSON_HAS_INT64)
+JSONTEST_FIXTURE_LOCAL(ValueTest, doubleConversionEdges) {
+  // The largest doubles in range convert exactly.
+  const double belowTwoTo63 = 9223372036854774784.0;
+  const double belowTwoTo64 = 18446744073709549568.0;
+  JSONTEST_ASSERT_EQUAL(Json::Int64(9223372036854774784),
+                        Json::Value(belowTwoTo63).asInt64());
+  JSONTEST_ASSERT_EQUAL(Json::UInt64(18446744073709549568U),
+                        Json::Value(belowTwoTo64).asUInt64());
+  JSONTEST_ASSERT_EQUAL(Json::UInt64(9223372036854775808U),
+                        Json::Value(9223372036854775808.0).asUInt64());
+
+#if JSON_USE_EXCEPTION
+  // 2^63 and 2^64 are one past the limits. They used to reach a cast with no
+  // defined result, and asUInt64() of 2^64 gave 2^63 when built with clang on
+  // x86-64.
+  const double twoTo63 = 9223372036854775808.0;
+  const double twoTo64 = 18446744073709551616.0;
+  JSONTEST_ASSERT_THROWS(Json::Value(twoTo63).asInt64());
+  JSONTEST_ASSERT_THROWS(Json::Value(twoTo63).asLargestInt());
+  JSONTEST_ASSERT_THROWS(Json::Value(twoTo64).asUInt64());
+  JSONTEST_ASSERT_THROWS(Json::Value(twoTo64).asLargestUInt());
+#endif // JSON_USE_EXCEPTION
+}
+#endif // defined(JSON_HAS_INT64)
 
 JSONTEST_FIXTURE_LOCAL(ValueTest, offsetAccessors) {
   Json::Value x;
@@ -2915,6 +2998,26 @@ JSONTEST_FIXTURE_LOCAL(StreamWriterTest, quotedStringHonorsLength) {
   JSONTEST_ASSERT_STRING_EQUAL("\"\"", Json::valueToQuotedString("abc", 0));
 }
 
+JSONTEST_FIXTURE_LOCAL(StreamWriterTest, objectMemberNames) {
+  Json::StreamWriterBuilder b;
+  b["indentation"] = "";
+  Json::Value root(Json::objectValue);
+  JSONTEST_ASSERT_STRING_EQUAL("{}", Json::writeString(b, root));
+
+  root[""] = 0;
+  root[Json::String("a\0b", 3)] = 1;
+  root["quote\""] = 2;
+  root["\xc3\xa9"] = 3;
+  JSONTEST_ASSERT_STRING_EQUAL(
+      "{\"\":0,\"a\\u0000b\":1,\"quote\\\"\":2,\"\\u00e9\":3}",
+      Json::writeString(b, root));
+
+  b["emitUTF8"] = true;
+  JSONTEST_ASSERT_STRING_EQUAL(
+      "{\"\":0,\"a\\u0000b\":1,\"quote\\\"\":2,\"\xc3\xa9\":3}",
+      Json::writeString(b, root));
+}
+
 JSONTEST_FIXTURE_LOCAL(StreamWriterTest, unicode) {
   // Create a Json value containing UTF-8 string with some chars that need
   // escape (tab,newline).
@@ -3813,6 +3916,35 @@ JSONTEST_FIXTURE_LOCAL(CharReaderTest, testOperator) {
   Json::Value root;
   iss >> root;
   JSONTEST_ASSERT_EQUAL("value", root["property"]);
+}
+
+JSONTEST_FIXTURE_LOCAL(CharReaderTest, testOperatorOnError) {
+  // A malformed document must not abort the process when exceptions are
+  // disabled: operator>> used to call throwRuntimeError unconditionally,
+  // which prints and aborts in that configuration. This is the same abort
+  // #1710 fixed in OurReader::readValue, but for the stream operator.
+#if JSON_USE_EXCEPTION
+  {
+    std::istringstream iss("{invalid json");
+    Json::Value root;
+    JSONTEST_ASSERT_THROWS(iss >> root);
+  }
+#else
+  {
+    std::istringstream iss("{invalid json");
+    Json::Value root;
+    iss >> root;
+    JSONTEST_ASSERT(iss.fail());
+  }
+#endif
+  // A valid document still parses in both configurations.
+  {
+    const std::string styled = R"({ "property" : "value" })";
+    std::istringstream iss(styled);
+    Json::Value root;
+    iss >> root;
+    JSONTEST_ASSERT_EQUAL("value", root["property"]);
+  }
 }
 
 struct CharReaderStrictModeTest : JsonTest::TestCase {};
