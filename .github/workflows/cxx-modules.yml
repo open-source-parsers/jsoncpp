@@ -1,0 +1,65 @@
+name: C++ Modules
+
+on: [check_run, push, pull_request]
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+permissions:
+  contents: read
+
+jobs:
+  cxx-modules:
+    runs-on: ubuntu-24.04
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: default
+            cxx_flags: ""
+            tests: "ON"
+          # The unit tests do not compile with JSON_NO_INT64 yet, so this job
+          # covers the library and module only.
+          - name: json-no-int64
+            cxx_flags: "-DJSON_NO_INT64=1"
+            tests: "OFF"
+
+    name: cxx-modules (${{ matrix.name }})
+
+    steps:
+      - name: checkout project
+        uses: actions/checkout@v5
+
+      - name: install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-14 ninja-build
+
+      - name: check tool versions
+        run: |
+          cmake --version
+          g++-14 --version
+          ninja --version
+
+      - name: configure with C++ modules enabled
+        env:
+          EXTRA_CXX_FLAGS: ${{ matrix.cxx_flags }}
+        run: |
+          cmake -S . -B build -G Ninja \
+                -DCMAKE_CXX_COMPILER=g++-14 \
+                -DCMAKE_CXX_STANDARD=20 \
+                -DCMAKE_CXX_STANDARD_REQUIRED=ON \
+                -DJSONCPP_WITH_MODULE=ON \
+                -DJSONCPP_WITH_TESTS=${{ matrix.tests }} \
+                -DCMAKE_CXX_FLAGS="$EXTRA_CXX_FLAGS"
+
+      - name: build the module target
+        run: cmake --build build --target jsoncpp_module
+
+      - name: build everything
+        run: cmake --build build
+
+      - name: run tests
+        if: matrix.tests == 'ON'
+        run: ctest --test-dir build --output-on-failure

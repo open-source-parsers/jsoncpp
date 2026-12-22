@@ -5,3 +5,8 @@ endif()
 if(JSONCPP_WITH_TESTS OR JSONCPP_WITH_FUZZING)
     add_subdirectory(test_lib_json)
 endif()
+
+# Build the C++20 module (requires CMake 3.28+ and a module-capable compiler)
+if(JSONCPP_WITH_MODULE)
+    add_subdirectory(modules)
+endif()
