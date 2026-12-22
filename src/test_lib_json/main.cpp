@@ -3211,6 +3211,20 @@ JSONTEST_FIXTURE_LOCAL(ReaderTest, parseOverflow) {
     JSONTEST_ASSERT(root[1].asDouble() > 0);
   }
   {
+    // Extreme underflow must parse to +/-0.0, not infinity.
+    std::string doc = "[1e-400, -1e-400, 1e-9999, -1e-9999]";
+    JSONTEST_ASSERT(reader->parse(doc, root));
+    JSONTEST_ASSERT_EQUAL(root.size(), 4u);
+    JSONTEST_ASSERT_EQUAL(0.0, root[0].asDouble());
+    JSONTEST_ASSERT(!std::signbit(root[0].asDouble()));
+    JSONTEST_ASSERT_EQUAL(0.0, root[1].asDouble());
+    JSONTEST_ASSERT(std::signbit(root[1].asDouble()));
+    JSONTEST_ASSERT_EQUAL(0.0, root[2].asDouble());
+    JSONTEST_ASSERT(!std::signbit(root[2].asDouble()));
+    JSONTEST_ASSERT_EQUAL(0.0, root[3].asDouble());
+    JSONTEST_ASSERT(std::signbit(root[3].asDouble()));
+  }
+  {
     // Malformed numbers are still rejected.
     std::string doc = "[0e]";
     JSONTEST_ASSERT(!reader->parse(doc, root));
@@ -3385,10 +3399,6 @@ JSONTEST_FIXTURE_LOCAL(CharReaderTest, parseOverflow) {
       {"[-1e+9999]", -std::numeric_limits<double>::infinity()},
       {"[1e309]", std::numeric_limits<double>::infinity()},
       {"[-1e309]", -std::numeric_limits<double>::infinity()},
-      // An integer too large for any integral or floating-point type maps to
-      // infinity as well.
-      {"[9e99999999999999999999999999999999999999999999999999999999999999]",
-       std::numeric_limits<double>::infinity()},
   };
   for (const auto& c : cases) {
     Json::Value root;
@@ -3397,6 +3407,38 @@ JSONTEST_FIXTURE_LOCAL(CharReaderTest, parseOverflow) {
     JSONTEST_ASSERT(errs.empty());
     JSONTEST_ASSERT(std::isinf(root[0].asDouble()));
     JSONTEST_ASSERT_EQUAL(c.expected, root[0].asDouble());
+  }
+
+  // An all-digit integer with more than 309 digits (no exponent) covers the
+  // integer-limit path through decodeNumber into decodeDouble.
+  {
+    const Json::String hugeInt = "[" + Json::String(320, '9') + "]";
+    Json::Value root;
+    bool ok = reader->parse(hugeInt.data(), hugeInt.data() + hugeInt.size(),
+                            &root, &errs);
+    JSONTEST_ASSERT(ok);
+    JSONTEST_ASSERT(errs.empty());
+    JSONTEST_ASSERT(std::isinf(root[0].asDouble()));
+    JSONTEST_ASSERT(root[0].asDouble() > 0);
+  }
+
+  // Extreme underflow must parse to +/-0.0 (preserving sign), not infinity.
+  {
+    const struct {
+      const char* doc;
+      bool negative;
+    } underflowCases[] = {
+        {"[1e-400]", false},  {"[-1e-400]", true}, {"[1e-9999]", false},
+        {"[-1e-9999]", true}, {"[0e9999]", false},
+    };
+    for (const auto& c : underflowCases) {
+      Json::Value root;
+      bool ok = reader->parse(c.doc, c.doc + std::strlen(c.doc), &root, &errs);
+      JSONTEST_ASSERT(ok);
+      JSONTEST_ASSERT(errs.empty());
+      JSONTEST_ASSERT_EQUAL(0.0, root[0].asDouble());
+      JSONTEST_ASSERT_EQUAL(c.negative, std::signbit(root[0].asDouble()));
+    }
   }
 
   // The exact shape of test/data/legacy_test_real_13.json.
