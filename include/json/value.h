@@ -327,7 +327,9 @@ public:
    *   Json::Value obj_value(Json::objectValue); // {}
    *   \endcode
    */
-  Value(ValueType type = nullValue);
+  constexpr Value() noexcept
+      : value_{}, bits_{nullValue, 0}, comments_(), start_(0), limit_(0) {}
+  Value(ValueType type);
   Value(Int value);
   Value(UInt value);
 #if defined(JSON_HAS_INT64)
@@ -677,6 +679,12 @@ public:
   String getComment(CommentPlacement placement) const;
 
   String toStyledString() const;
+  /// Serialize using the settings of \p builder.
+  String toStyledString(const StreamWriterBuilder& builder) const;
+  /// Serialize with the given floating-point precision (capped at 17).
+  String toStyledString(
+      unsigned int precision,
+      PrecisionType precisionType = PrecisionType::decimalPlaces) const;
 
   const_iterator begin() const;
   const_iterator end() const;
@@ -758,7 +766,7 @@ private:
 
   class Comments {
   public:
-    Comments() = default;
+    constexpr Comments() noexcept = default;
     Comments(const Comments& that);
     Comments(Comments&& that) noexcept;
     Comments& operator=(const Comments& that);

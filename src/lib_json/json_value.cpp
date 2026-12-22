@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstring>
 #include <iostream>
+#include <limits>
 #include <sstream>
 #include <utility>
 
@@ -68,6 +69,11 @@ static std::unique_ptr<T> cloneUnique(const std::unique_ptr<T>& p) {
 
 // static
 Value const& Value::nullSingleton() {
+#if defined(__has_cpp_attribute)
+#if __has_cpp_attribute(clang::no_destroy)
+  [[clang::no_destroy]]
+#endif
+#endif
   static Value const nullStatic;
   return nullStatic;
 }
@@ -85,10 +91,14 @@ Value const& Value::nullRef = Value::nullSingleton();
 #if !defined(JSON_USE_INT64_DOUBLE_CONVERSION)
 template <typename T, typename U>
 static inline bool InRange(double d, T min, U max) {
-  // The casts can lose precision, but we are looking only for
-  // an approximate range. Might fail on edge cases though. ~cdunn
-  return d >= static_cast<double>(min) && d <= static_cast<double>(max) &&
-         !(static_cast<U>(d) == min && d != static_cast<double>(min));
+  // A 64-bit max is not exactly representable as a double: it rounds up to 2^63
+  // or 2^64, which is out of range. Casting that to U is undefined behavior, so
+  // it has to be rejected here.
+  const double upper = static_cast<double>(max);
+  const bool upperIsExact =
+      std::numeric_limits<U>::digits <= std::numeric_limits<double>::digits;
+  return d >= static_cast<double>(min) &&
+         (upperIsExact ? d <= upper : d < upper);
 }
 #else  // if !defined(JSON_USE_INT64_DOUBLE_CONVERSION)
 #if defined(JSON_HAS_INT64)
@@ -104,8 +114,11 @@ template <typename T> static inline double integerToDouble(T value) {
 
 template <typename T, typename U>
 static inline bool InRange(double d, T min, U max) {
-  return d >= integerToDouble(min) && d <= integerToDouble(max) &&
-         !(static_cast<U>(d) == min && d != integerToDouble(min));
+  // See the comment on the other InRange().
+  const double upper = integerToDouble(max);
+  const bool upperIsExact =
+      std::numeric_limits<U>::digits <= std::numeric_limits<double>::digits;
+  return d >= integerToDouble(min) && (upperIsExact ? d <= upper : d < upper);
 }
 #endif // if !defined(JSON_USE_INT64_DOUBLE_CONVERSION)
 
@@ -657,8 +670,9 @@ const char* Value::asCString() const {
 
 #if JSONCPP_USE_SECURE_MEMORY
 unsigned Value::getCStringLength() const {
-  JSON_ASSERT_MESSAGE(type() == stringValue,
-                      "in Json::Value::asCString(): requires stringValue");
+  JSON_ASSERT_MESSAGE(
+      type() == stringValue,
+      "in Json::Value::getCStringLength(): requires stringValue");
   if (value_.string_ == 0)
     return 0;
   unsigned this_len;
@@ -885,13 +899,17 @@ bool Value::asBool() const {
 
 bool Value::isConvertibleTo(ValueType other) const {
   switch (other) {
-  case nullValue:
+  case nullValue: {
+    char const* begin = nullptr;
+    char const* end = nullptr;
     return (isNumeric() && asDouble() == 0.0) ||
            (type() == booleanValue && !value_.bool_) ||
-           (type() == stringValue && asString().empty()) ||
+           (type() == stringValue &&
+            (!getString(&begin, &end) || begin == end)) ||
            (type() == arrayValue && value_.map_->empty()) ||
            (type() == objectValue && value_.map_->empty()) ||
            type() == nullValue;
+  }
   case intValue:
     return isInt() ||
            (type() == realValue && InRange(value_.real_, minInt, maxInt)) ||
@@ -1040,6 +1058,7 @@ const Value& Value::operator[](int index) const {
 void Value::initBasic(ValueType type, bool allocated) {
   setType(type);
   setIsAllocated(allocated);
+  memset(&value_, 0, sizeof(value_));
   comments_ = Comments{};
   start_ = 0;
   limit_ = 0;
@@ -1261,10 +1280,12 @@ bool Value::insert(ArrayIndex index, Value&& newValue) {
   if (index > length) {
     return false;
   }
+  // Preserve newValue in case it refers to an element that will be shifted.
+  Value value(std::move(newValue));
   for (ArrayIndex i = length; i > index; i--) {
     (*this)[i] = std::move((*this)[i - 1]);
   }
-  (*this)[index] = std::move(newValue);
+  (*this)[index] = std::move(value);
   return true;
 }
 
@@ -1567,12 +1588,27 @@ ptrdiff_t Value::getOffsetLimit() const { return limit_; }
 
 String Value::toStyledString() const {
   StreamWriterBuilder builder;
+  return toStyledString(builder);
+}
 
-  String out = this->hasComment(commentBefore) ? "\n" : "";
+String Value::toStyledString(const StreamWriterBuilder& builder) const {
+  const bool emitComments =
+      builder.settings_["commentStyle"].asString() != "None";
+  String out = (emitComments && this->hasComment(commentBefore)) ? "\n" : "";
   out += Json::writeString(builder, *this);
   out += '\n';
 
   return out;
+}
+
+String Value::toStyledString(unsigned int precision,
+                             PrecisionType precisionType) const {
+  StreamWriterBuilder builder;
+  builder.settings_["precisionType"] =
+      precisionType == PrecisionType::significantDigits ? "significant"
+                                                        : "decimal";
+  builder.settings_["precision"] = precision;
+  return toStyledString(builder);
 }
 
 Value::const_iterator Value::begin() const {
