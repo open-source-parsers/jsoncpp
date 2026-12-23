@@ -1713,7 +1713,7 @@ void Path::makePath(const String& path, const InArgs& in) {
       ++current;
     } else {
       const char* beginName = current;
-      while (current != end && !strchr("[.", *current))
+      while (current != end && *current != '[' && *current != '.')
         ++current;
       args_.push_back(String(beginName, current));
     }
