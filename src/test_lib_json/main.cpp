@@ -2498,6 +2498,25 @@ JSONTEST_FIXTURE_LOCAL(ValueTest, searchValueByPath) {
     JSONTEST_ASSERT_STRING_EQUAL(expected, outcome);
   }
 }
+JSONTEST_FIXTURE_LOCAL(ValueTest, searchValueByPathIndexOverflow) {
+  Json::Value root;
+  root["property1"][0] = 0;
+  root["property1"][1] = 1;
+
+  // 2^32 and 2^32 + 1 must not wrap around to indices 0 and 1.
+  const Json::Path path1(".property1.[4294967296]");
+  JSONTEST_ASSERT_EQUAL(Json::nullValue, path1.resolve(root));
+  const Json::Path path2(".property1.[4294967297]");
+  JSONTEST_ASSERT_EQUAL(Json::nullValue, path2.resolve(root));
+  const Json::Value defaultValue("error");
+  JSONTEST_ASSERT_EQUAL(defaultValue, path1.resolve(root, defaultValue));
+
+  // make() must reject the out-of-range index instead of trying to
+  // materialize an array up to the maximum index, and must not modify root.
+  JSONTEST_ASSERT_THROWS(path1.make(root));
+  JSONTEST_ASSERT_EQUAL(2U, root["property1"].size());
+  JSONTEST_ASSERT_EQUAL(0, root["property1"][0].asInt());
+}
 struct FastWriterTest : JsonTest::TestCase {};
 
 JSONTEST_FIXTURE_LOCAL(FastWriterTest, dropNullPlaceholders) {
