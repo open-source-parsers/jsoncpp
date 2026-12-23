@@ -1700,9 +1700,19 @@ void Path::makePath(const String& path, const InArgs& in) {
         addPathInArg(path, in, itInArg, PathArgument::kindIndex);
       else {
         ArrayIndex index = 0;
-        for (; current != end && *current >= '0' && *current <= '9'; ++current)
-          index = index * 10 + ArrayIndex(*current - '0');
-        args_.push_back(index);
+        bool overflow = false;
+        for (; current != end && *current >= '0' && *current <= '9'; ++current) {
+          const ArrayIndex digit = ArrayIndex(*current - '0');
+          // An out-of-range index must not wrap to a small in-range index
+          // (e.g. 2^32 wrapping to 0), nor saturate to the maximum index,
+          // which make() would try to materialize. Mark it invalid
+          // (kindNone) instead: resolve() returns null and make() throws.
+          if (index > (std::numeric_limits<ArrayIndex>::max() - digit) / 10)
+            overflow = true;
+          else if (!overflow)
+            index = index * 10 + digit;
+        }
+        args_.push_back(overflow ? PathArgument() : PathArgument(index));
       }
       if (current == end || *++current != ']')
         invalidPath(path, int(current - path.c_str()));
@@ -1756,6 +1766,9 @@ const Value& Path::resolve(const Value& root) const {
         // position...)
         return Value::nullSingleton();
       }
+    } else {
+      // Invalid argument (e.g. an out-of-range array index).
+      return Value::nullSingleton();
     }
   }
   return *node;
@@ -1774,12 +1787,22 @@ Value Path::resolve(const Value& root, const Value& defaultValue) const {
       node = &((*node)[arg.key_]);
       if (node == &Value::nullSingleton())
         return defaultValue;
+    } else {
+      return defaultValue;
     }
   }
   return *node;
 }
 
 Value& Path::make(Value& root) const {
+  // Reject an invalid argument before walking the path, so a rejected
+  // path does not create its earlier segments in root.
+  for (const auto& arg : args_) {
+    if (arg.kind_ != PathArgument::kindIndex &&
+        arg.kind_ != PathArgument::kindKey)
+      throwLogicError(
+          "in Json::Path::make(): path contains an out-of-range array index");
+  }
   Value* node = &root;
   for (const auto& arg : args_) {
     if (arg.kind_ == PathArgument::kindIndex) {
@@ -1792,6 +1815,9 @@ Value& Path::make(Value& root) const {
         // Error: node is not an object at position...
       }
       node = &((*node)[arg.key_]);
+    } else {
+      throwLogicError(
+          "in Json::Path::make(): path contains an out-of-range array index");
     }
   }
   return *node;

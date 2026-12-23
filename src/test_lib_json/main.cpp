@@ -2498,6 +2498,34 @@ JSONTEST_FIXTURE_LOCAL(ValueTest, searchValueByPath) {
     JSONTEST_ASSERT_STRING_EQUAL(expected, outcome);
   }
 }
+JSONTEST_FIXTURE_LOCAL(ValueTest, searchValueByPathIndexOverflow) {
+  Json::Value root;
+  root["property1"][0] = 0;
+  root["property1"][1] = 1;
+
+  // 2^32 and 2^32 + 1 must not wrap around to indices 0 and 1.
+  const Json::Path path1(".property1.[4294967296]");
+  JSONTEST_ASSERT_EQUAL(Json::nullValue, path1.resolve(root));
+  const Json::Path path2(".property1.[4294967297]");
+  JSONTEST_ASSERT_EQUAL(Json::nullValue, path2.resolve(root));
+  const Json::Value defaultValue("error");
+  JSONTEST_ASSERT_EQUAL(defaultValue, path1.resolve(root, defaultValue));
+
+#if JSON_USE_EXCEPTION
+  // make() must reject the out-of-range index instead of trying to
+  // materialize an array up to the maximum index, and must not modify root.
+  // (With exceptions disabled make() aborts on this path instead, and
+  // JSONTEST_ASSERT_THROWS is not defined.)
+  JSONTEST_ASSERT_THROWS(path1.make(root));
+  JSONTEST_ASSERT_EQUAL(2U, root["property1"].size());
+  JSONTEST_ASSERT_EQUAL(0, root["property1"][0].asInt());
+  // A rejected path must not create its earlier segments either.
+  Json::Value empty;
+  const Json::Path path3(".missing.[4294967296]");
+  JSONTEST_ASSERT_THROWS(path3.make(empty));
+  JSONTEST_ASSERT(empty.isNull());
+#endif
+}
 struct FastWriterTest : JsonTest::TestCase {};
 
 JSONTEST_FIXTURE_LOCAL(FastWriterTest, dropNullPlaceholders) {
