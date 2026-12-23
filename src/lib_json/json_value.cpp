@@ -1795,6 +1795,14 @@ Value Path::resolve(const Value& root, const Value& defaultValue) const {
 }
 
 Value& Path::make(Value& root) const {
+  // Reject an invalid argument before walking the path, so a rejected
+  // path does not create its earlier segments in root.
+  for (const auto& arg : args_) {
+    if (arg.kind_ != PathArgument::kindIndex &&
+        arg.kind_ != PathArgument::kindKey)
+      throwLogicError(
+          "in Json::Path::make(): path contains an out-of-range array index");
+  }
   Value* node = &root;
   for (const auto& arg : args_) {
     if (arg.kind_ == PathArgument::kindIndex) {

@@ -2519,6 +2519,11 @@ JSONTEST_FIXTURE_LOCAL(ValueTest, searchValueByPathIndexOverflow) {
   JSONTEST_ASSERT_THROWS(path1.make(root));
   JSONTEST_ASSERT_EQUAL(2U, root["property1"].size());
   JSONTEST_ASSERT_EQUAL(0, root["property1"][0].asInt());
+  // A rejected path must not create its earlier segments either.
+  Json::Value empty;
+  const Json::Path path3(".missing.[4294967296]");
+  JSONTEST_ASSERT_THROWS(path3.make(empty));
+  JSONTEST_ASSERT(empty.isNull());
 #endif
 }
 struct FastWriterTest : JsonTest::TestCase {};
