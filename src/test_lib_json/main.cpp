@@ -2511,11 +2511,15 @@ JSONTEST_FIXTURE_LOCAL(ValueTest, searchValueByPathIndexOverflow) {
   const Json::Value defaultValue("error");
   JSONTEST_ASSERT_EQUAL(defaultValue, path1.resolve(root, defaultValue));
 
+#if JSON_USE_EXCEPTION
   // make() must reject the out-of-range index instead of trying to
   // materialize an array up to the maximum index, and must not modify root.
+  // (With exceptions disabled make() aborts on this path instead, and
+  // JSONTEST_ASSERT_THROWS is not defined.)
   JSONTEST_ASSERT_THROWS(path1.make(root));
   JSONTEST_ASSERT_EQUAL(2U, root["property1"].size());
   JSONTEST_ASSERT_EQUAL(0, root["property1"][0].asInt());
+#endif
 }
 struct FastWriterTest : JsonTest::TestCase {};
 
