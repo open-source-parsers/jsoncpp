@@ -2498,6 +2498,18 @@ JSONTEST_FIXTURE_LOCAL(ValueTest, searchValueByPath) {
     JSONTEST_ASSERT_STRING_EQUAL(expected, outcome);
   }
 }
+
+JSONTEST_FIXTURE_LOCAL(ValueTest, searchValueByPathWithEmbeddedNull) {
+  const Json::String key("a\0b", 3);
+  Json::Value root;
+  root[key]["c"] = 42;
+
+  const Json::Path path(Json::String(".a\0b.c", 6));
+  JSONTEST_ASSERT_EQUAL(42, path.resolve(root).asInt());
+
+  const Json::Path nulOnly(Json::String("\0", 1));
+  JSONTEST_ASSERT(nulOnly.resolve(root).isNull());
+}
 struct FastWriterTest : JsonTest::TestCase {};
 
 JSONTEST_FIXTURE_LOCAL(FastWriterTest, dropNullPlaceholders) {
