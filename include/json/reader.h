@@ -352,6 +352,11 @@ public:
    * - `"allowSpecialFloats": false or true`
    *   - If true, special float values (NaNs and infinities) are allowed and
    *     their values are lossfree restorable.
+   * - `"rejectInvalidNumbers": false or true`
+   *   - If true, `parse()` returns false when a number does not match the JSON
+   *     grammar: a leading zero (`01`), a leading plus sign (`+1`), or no digit
+   *     before or after the decimal point (`-.5`, `1.`).
+   *   - Enabled by strictMode(). Not enabled by ecma404Mode().
    * - `"rejectInvalidSurrogates": false or true`
    *   - If true, `parse()` returns false when a `\u` escape is a lone or
    *     mismatched UTF-16 surrogate half (a high surrogate not followed by a

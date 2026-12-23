@@ -878,6 +878,7 @@ public:
   bool failIfExtra_;
   bool rejectDupKeys_;
   bool allowSpecialFloats_;
+  bool rejectInvalidNumbers_;
   bool rejectInvalidSurrogates_;
   bool skipBom_;
   size_t stackLimit_;
@@ -1593,7 +1594,43 @@ bool OurReader::decodeNumber(Token& token) {
   return true;
 }
 
+static const char* skipDigits(const char* p, const char* end) {
+  while (p != end && *p >= '0' && *p <= '9')
+    ++p;
+  return p;
+}
+
+static bool isJsonNumber(const char* p, const char* end) {
+  if (p != end && *p == '-')
+    ++p;
+  const char* digits = p;
+  p = skipDigits(p, end);
+  if (p == digits || (*digits == '0' && p - digits > 1))
+    return false;
+  if (p != end && *p == '.') {
+    digits = ++p;
+    p = skipDigits(p, end);
+    if (p == digits)
+      return false;
+  }
+  if (p != end && (*p == 'e' || *p == 'E')) {
+    ++p;
+    if (p != end && (*p == '+' || *p == '-'))
+      ++p;
+    digits = p;
+    p = skipDigits(p, end);
+    if (p == digits)
+      return false;
+  }
+  return p == end;
+}
+
 bool OurReader::decodeNumber(Token& token, Value& decoded) {
+  if (features_.rejectInvalidNumbers_ &&
+      !isJsonNumber(token.start_, token.end_))
+    return addError("'" + String(token.start_, token.end_) +
+                        "' is not a valid JSON number.",
+                    token);
   // Attempts to parse the number as an integer. If the number is
   // larger than the maximum supported value of an integer then
   // we decode the number as a double.
@@ -1981,6 +2018,7 @@ CharReader* CharReaderBuilder::newCharReader() const {
   features.failIfExtra_ = settings_["failIfExtra"].asBool();
   features.rejectDupKeys_ = settings_["rejectDupKeys"].asBool();
   features.allowSpecialFloats_ = settings_["allowSpecialFloats"].asBool();
+  features.rejectInvalidNumbers_ = settings_["rejectInvalidNumbers"].asBool();
   features.rejectInvalidSurrogates_ =
       settings_["rejectInvalidSurrogates"].asBool();
   features.skipBom_ = settings_["skipBom"].asBool();
@@ -2000,6 +2038,7 @@ bool CharReaderBuilder::validate(Json::Value* invalid) const {
       "failIfExtra",
       "rejectDupKeys",
       "allowSpecialFloats",
+      "rejectInvalidNumbers",
       "rejectInvalidSurrogates",
       "skipBom",
   };
@@ -2031,6 +2070,7 @@ void CharReaderBuilder::strictMode(Json::Value* settings) {
   (*settings)["failIfExtra"] = true;
   (*settings)["rejectDupKeys"] = true;
   (*settings)["allowSpecialFloats"] = false;
+  (*settings)["rejectInvalidNumbers"] = true;
   (*settings)["rejectInvalidSurrogates"] = true;
   (*settings)["skipBom"] = true;
   //! [CharReaderBuilderStrictMode]
@@ -2049,6 +2089,7 @@ void CharReaderBuilder::setDefaults(Json::Value* settings) {
   (*settings)["failIfExtra"] = false;
   (*settings)["rejectDupKeys"] = false;
   (*settings)["allowSpecialFloats"] = false;
+  (*settings)["rejectInvalidNumbers"] = false;
   (*settings)["rejectInvalidSurrogates"] = true;
   (*settings)["skipBom"] = true;
   //! [CharReaderBuilderDefaults]
@@ -2066,6 +2107,7 @@ void CharReaderBuilder::ecma404Mode(Json::Value* settings) {
   (*settings)["failIfExtra"] = true;
   (*settings)["rejectDupKeys"] = false;
   (*settings)["allowSpecialFloats"] = false;
+  (*settings)["rejectInvalidNumbers"] = false;
   (*settings)["rejectInvalidSurrogates"] = false;
   (*settings)["skipBom"] = false;
   //! [CharReaderBuilderECMA404Mode]

@@ -4123,6 +4123,86 @@ JSONTEST_FIXTURE_LOCAL(CharReaderStrictModeTest, dupKeys) {
     JSONTEST_ASSERT_EQUAL("val1", root["key"]); // so far
   }
 }
+
+JSONTEST_FIXTURE_LOCAL(CharReaderStrictModeTest, invalidNumbers) {
+  Json::CharReaderBuilder defaults;
+  Json::CharReaderBuilder strict;
+  Json::CharReaderBuilder::strictMode(&strict.settings_);
+  Json::CharReaderBuilder ecma404;
+  Json::CharReaderBuilder::ecma404Mode(&ecma404.settings_);
+  Json::CharReaderBuilder optedOut;
+  Json::CharReaderBuilder::strictMode(&optedOut.settings_);
+  optedOut["rejectInvalidNumbers"] = false;
+  Json::CharReaderBuilder optedIn;
+  optedIn["rejectInvalidNumbers"] = true;
+
+  auto parses = [this](const Json::CharReaderBuilder& b,
+                       const Json::String& doc) {
+    CharReaderPtr reader(b.newCharReader());
+    Json::Value root;
+    Json::String errs;
+    const bool ok =
+        reader->parse(doc.data(), doc.data() + doc.size(), &root, &errs);
+    JSONTEST_ASSERT_EQUAL(ok, errs.empty());
+    return ok;
+  };
+
+  for (const char* number :
+       {"01", "-01", "00", "-00", "01.5", "00e1", "+1", "+0.5", "1.", "-1.",
+        "1.e2", "-.5", "+.5e1", "012345678901234567890123"}) {
+    const Json::String doc = "[" + Json::String(number) + "]";
+    JSONTEST_ASSERT(parses(defaults, doc)) << number;
+    JSONTEST_ASSERT(parses(ecma404, doc)) << number;
+    JSONTEST_ASSERT(parses(optedOut, doc)) << number;
+    JSONTEST_ASSERT(!parses(optedIn, doc)) << number;
+    JSONTEST_ASSERT(!parses(strict, doc)) << number;
+  }
+  for (const char* number : {"1e", "1e+", "1.5e-", "+", "-"}) {
+    const Json::String doc = "[" + Json::String(number) + "]";
+    JSONTEST_ASSERT(!parses(strict, doc)) << number;
+  }
+  for (const char* number :
+       {"0", "-0", "7", "10", "-190", "0.0", "-0.05", "10.01", "0e0", "0E+00",
+        "1e05", "9E-9", "120.50e+10", "9223372036854775808",
+        "123456789012345678901234"}) {
+    const Json::String doc = "[" + Json::String(number) + "]";
+    JSONTEST_ASSERT(parses(strict, doc)) << number;
+  }
+}
+
+JSONTEST_FIXTURE_LOCAL(CharReaderStrictModeTest, invalidNumberError) {
+  Json::CharReaderBuilder b;
+  Json::CharReaderBuilder::strictMode(&b.settings_);
+  JSONTEST_ASSERT(b.validate(nullptr));
+  CharReaderPtr reader(b.newCharReader());
+  for (const char* number : {"-01", "1e+"}) {
+    Json::Value root;
+    Json::String errs;
+    const Json::String doc = R"({ "a" : [1, )" + Json::String(number) + "] }";
+    JSONTEST_ASSERT(
+        !reader->parse(doc.data(), doc.data() + doc.size(), &root, &errs));
+    JSONTEST_ASSERT_STRING_EQUAL("* Line 1, Column 13\n  '" +
+                                     Json::String(number) +
+                                     "' is not a valid JSON number.\n",
+                                 errs);
+  }
+}
+
+JSONTEST_FIXTURE_LOCAL(CharReaderStrictModeTest, invalidNumericKey) {
+  Json::CharReaderBuilder b;
+  b["allowNumericKeys"] = true;
+  b["rejectInvalidNumbers"] = true;
+  CharReaderPtr reader(b.newCharReader());
+  Json::Value root;
+  Json::String errs;
+  char const valid[] = "{ 1 : 2 }";
+  JSONTEST_ASSERT(
+      reader->parse(valid, valid + std::strlen(valid), &root, &errs));
+  char const invalid[] = "{ 01 : 2 }";
+  JSONTEST_ASSERT(
+      !reader->parse(invalid, invalid + std::strlen(invalid), &root, &errs));
+}
+
 struct CharReaderFailIfExtraTest : JsonTest::TestCase {};
 
 JSONTEST_FIXTURE_LOCAL(CharReaderFailIfExtraTest, issue164) {
