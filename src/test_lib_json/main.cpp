@@ -3102,6 +3102,10 @@ JSONTEST_FIXTURE_LOCAL(StreamWriterTest, invalidUtf8) {
   Json::Value over(std::string("\xF7\xBF\xBF\xBF"));
   JSONTEST_ASSERT_STRING_EQUAL("\"\\ufffd\"", Json::writeString(b, over));
 
+  Json::Value stray(std::string("\x90\x80"));
+  JSONTEST_ASSERT_STRING_EQUAL("\"\\ufffd\\ufffd\"",
+                               Json::writeString(b, stray));
+
   // A valid multibyte sequence still round-trips unchanged.
   Json::Value euro(std::string("\xE2\x82\xAC"));
   JSONTEST_ASSERT_STRING_EQUAL("\"\\u20ac\"", Json::writeString(b, euro));

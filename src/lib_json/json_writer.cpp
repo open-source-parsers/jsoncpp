@@ -131,6 +131,9 @@ static unsigned int utf8ToCodepoint(const char*& s, const char* e) {
   if (firstByte < 0x80)
     return firstByte;
 
+  if (firstByte < 0xC0)
+    return REPLACEMENT_CHARACTER;
+
   // Checks that the `count` bytes following the lead byte are continuation
   // bytes (10xxxxxx). On failure `s` is left on the last valid continuation
   // byte, so the whole malformed prefix is replaced by a single U+FFFD and the
