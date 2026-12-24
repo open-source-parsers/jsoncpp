@@ -2992,6 +2992,25 @@ JSONTEST_FIXTURE_LOCAL(StreamWriterTest, indentation) {
                   "{\n\t\"hello\" : \"world\"\n}");
 }
 
+JSONTEST_FIXTURE_LOCAL(StreamWriterTest, indentationEmptyWithLineComments) {
+  Json::StreamWriterBuilder b;
+  b.settings_["indentation"] = "";
+
+  Json::Value root(Json::arrayValue);
+  root.append(1);
+  root.append(2);
+  root[0].setComment(Json::String("// one"), Json::commentAfterOnSameLine);
+  root[1].setComment(Json::String("// two"), Json::commentBefore);
+  root.setComment(Json::String("// top"), Json::commentBefore);
+  JSONTEST_ASSERT_STRING_EQUAL("// top\n[1, // one\n// two\n2]",
+                               Json::writeString(b, root));
+
+  Json::Value block(Json::arrayValue);
+  block.append(1);
+  block[0].setComment(Json::String("/* c */"), Json::commentBefore);
+  JSONTEST_ASSERT_STRING_EQUAL("[/* c */1]", Json::writeString(b, block));
+}
+
 JSONTEST_FIXTURE_LOCAL(StreamWriterTest, writeZeroes) {
   Json::String binary("hi", 3); // include trailing 0
   JSONTEST_ASSERT_EQUAL(3, binary.length());
