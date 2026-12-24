@@ -979,8 +979,7 @@ void BuiltStyledStreamWriter::writeArrayValue(Value const& value) {
       indent();
       bool hasChildValue = !childValues_.empty();
       unsigned index = 0;
-      for (;;) {
-        Value const& childValue = value[index];
+      for (const auto& childValue : value) {
         writeCommentBeforeValue(childValue);
         if (hasChildValue)
           writeWithIndent(childValues_[index]);
