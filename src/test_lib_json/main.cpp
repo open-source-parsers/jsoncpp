@@ -3580,6 +3580,8 @@ JSONTEST_FIXTURE_LOCAL(CharReaderTest, parseBareSign) {
   for (const char* doc : {"-", "[-]", "{\"a\":-}", "-x"}) {
     Json::Value root;
     JSONTEST_ASSERT(!reader->parse(doc, doc + std::strlen(doc), &root, &errs));
+    // A rejected bare sign must still report why it was rejected.
+    JSONTEST_ASSERT(!errs.empty());
   }
   // A sign followed by digits still parses.
   {
