@@ -31,7 +31,12 @@ static inline char getDecimalPoint() {
   return '\0';
 #else
   struct lconv* lc = localeconv();
-  return lc ? *(lc->decimal_point) : '\0';
+  if (!lc) {
+    return '\0';
+  }
+  const auto* decimal_point = lc->decimal_point;
+  // Only single-byte decimal points are supported
+  return decimal_point[1] == '\0' ? decimal_point[0] : '\0';
 #endif
 }
 
@@ -86,14 +91,19 @@ static inline void uintToString(LargestUInt value, char*& current) {
   } while (value != 0);
 }
 
-/** Change ',' to '.' everywhere in buffer.
+/** Change locale-specific decimal point to '.' everywhere in buffer.
  *
  * We had a sophisticated way, but it did not work in WinCE.
  * @see https://github.com/open-source-parsers/jsoncpp/pull/9
  */
 template <typename Iter> Iter fixNumericLocale(Iter begin, Iter end) {
+  auto decimalPoint = getDecimalPoint();
+  if (decimalPoint == '\0' || decimalPoint == '.') {
+    // Fall back to non-locale previous behavior
+    decimalPoint = ',';
+  }
   for (; begin != end; ++begin) {
-    if (*begin == ',') {
+    if (*begin == decimalPoint) {
       *begin = '.';
     }
   }
