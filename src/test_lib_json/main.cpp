@@ -3024,6 +3024,22 @@ JSONTEST_FIXTURE_LOCAL(StreamWriterTest, quotedStringHonorsLength) {
   JSONTEST_ASSERT_STRING_EQUAL("\"\"", Json::valueToQuotedString("abc", 0));
 }
 
+JSONTEST_FIXTURE_LOCAL(StreamWriterTest, arrayElements) {
+  Json::StreamWriterBuilder b;
+  b["indentation"] = "";
+  Json::Value root(Json::arrayValue);
+  root[2] = "three";
+  root[3].append(4);
+  root[4] = true;
+
+  JSONTEST_ASSERT_STRING_EQUAL(R"([null,null,"three",[4],true])",
+                               Json::writeString(b, root));
+
+  b["dropNullPlaceholders"] = true;
+  JSONTEST_ASSERT_STRING_EQUAL(R"([,,"three",[4],true])",
+                               Json::writeString(b, root));
+}
+
 JSONTEST_FIXTURE_LOCAL(StreamWriterTest, objectMemberNames) {
   Json::StreamWriterBuilder b;
   b["indentation"] = "";
