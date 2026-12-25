@@ -8,7 +8,6 @@ import re
 import shutil
 import string
 import subprocess
-import sys
 import html
 
 class BuildDesc:
@@ -32,8 +31,6 @@ class BuildDesc:
         for values_by_name in self.prepend_envs:
             for var, value in list(values_by_name.items()):
                 var = var.upper()
-                if type(value) is unicode:
-                    value = value.encode(sys.getdefaultencoding())
                 if var in environ:
                     environ[var] = value + os.pathsep + environ[var]
                 else:
@@ -90,8 +87,9 @@ class BuildData:
         process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=self.work_dir,
                                     env=env)
         stdout, _ = process.communicate()
+        stdout = stdout.decode('utf-8', 'replace')
         succeeded = (process.returncode == 0)
-        with open(log_path, 'wb') as flog:
+        with open(log_path, 'w', encoding='utf-8', newline='') as flog:
             log = ' '.join(cmd) + '\n' + stdout + '\nExit code: %r\n' % process.returncode
             flog.write(fix_eol(log))
         return succeeded
@@ -219,12 +217,12 @@ def generate_html_report(html_report_path, builds):
                     td = '<td></td>'
                 tds.append(td)
         tr_builds.append('<tr>%s</tr>' % '\n'.join(tds))
-    html = HTML_TEMPLATE.substitute(        title='Batch build report',
+    report = HTML_TEMPLATE.substitute(        title='Batch build report',
         th_vars=' '.join(th_vars),
         th_build_types=' '.join(th_build_types),
         tr_builds='\n'.join(tr_builds))
     with open(html_report_path, 'wt') as fhtml:
-        fhtml.write(html)
+        fhtml.write(report)
     print('HTML report generated in:', html_report_path)
 
 def main():
