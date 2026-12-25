@@ -339,8 +339,8 @@ public:
    * - `"allowSingleQuotes": false or true`
    *   - true if '' are allowed for strings (both keys and values)
    * - `"stackLimit": integer`
-   *   - Exceeding stackLimit (recursive depth of `readValue()`) will cause an
-   *     exception.
+   *   - Exceeding stackLimit (recursive depth of `readValue()`) makes the
+   *     parse fail with an error message; no exception is thrown.
    *   - This is a security issue (seg-faults caused by deeply nested JSON), so
    *     the default is low.
    * - `"failIfExtra": false or true`
@@ -352,6 +352,11 @@ public:
    * - `"allowSpecialFloats": false or true`
    *   - If true, special float values (NaNs and infinities) are allowed and
    *     their values are lossfree restorable.
+   * - `"rejectInvalidSurrogates": false or true`
+   *   - If true, `parse()` returns false when a `\u` escape is a lone or
+   *     mismatched UTF-16 surrogate half (a high surrogate not followed by a
+   *     low surrogate, or a low surrogate with no preceding high surrogate).
+   *   - Disabled by ecma404Mode(), which treats such escapes as conforming.
    * - `"skipBom": false or true`
    *   - If true, if the input starts with the Unicode byte order mark (BOM),
    *     it is skipped.
@@ -397,6 +402,9 @@ public:
 };
 
 /** Consume entire stream and use its begin/end.
+ * If failbit or badbit is already set, return false without consuming
+ * input or modifying root.
+ *
  * Someday we might have a real StreamReader, but for now this
  * is convenient.
  */

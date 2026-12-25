@@ -13,7 +13,6 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         cxx_standard: [11, 17, 20]
-        secure_memory: [ON, OFF]
         
     steps:
       - name: checkout project
@@ -22,13 +21,49 @@ jobs:
       - name: build project
         uses: threeal/cmake-action@v2.0.0
         with:
-          build-dir: build
-          options: |
-            CMAKE_CXX_STANDARD=${{ matrix.cxx_standard }}
-            CMAKE_BUILD_TYPE=Debug
-            JSONCPP_USE_SECURE_MEMORY=${{ matrix.secure_memory }}
-          build-args: --config Debug
+          options: CMAKE_CXX_STANDARD=${{ matrix.cxx_standard }}
 
-      - name: test project
-        run: ctest --test-dir build --build-config Debug --output-on-failure --no-tests=error
+  cmake-package-consumer:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { shared: 'ON', static: 'ON' }
+          - { shared: 'ON', static: 'OFF' }
+          - { shared: 'OFF', static: 'ON' }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Build and install JsonCpp
+        run: |
+          cmake -S . -B build-package -DBUILD_SHARED_LIBS=${{ matrix.shared }} -DBUILD_STATIC_LIBS=${{ matrix.static }} -DBUILD_OBJECT_LIBS=OFF -DJSONCPP_WITH_TESTS=OFF -DJSONCPP_WITH_EXAMPLE=OFF -DCMAKE_INSTALL_PREFIX=${{ runner.temp }}/jsoncpp-install
+          cmake --build build-package
+          cmake --install build-package
+      - name: Build and test package consumer
+        run: |
+          cmake -S test/cmake_package -B build-consumer -DCMAKE_PREFIX_PATH=${{ runner.temp }}/jsoncpp-install -DEXPECT_Shared=${{ matrix.shared }} -DEXPECT_Static=${{ matrix.static }}
+          cmake --build build-consumer
+          ctest --test-dir build-consumer --output-on-failure
         
+  cmake-secure-memory:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Build with secure memory
+        run: |
+          cmake -S . -B build-secure \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_STANDARD=11 \
+            -DJSONCPP_USE_SECURE_MEMORY=ON \
+            -DJSONCPP_WITH_POST_BUILD_UNITTEST=OFF
+          cmake --build build-secure --parallel 2
+      - name: Test with secure memory
+        run: ctest --test-dir build-secure --output-on-failure --no-tests=error
