@@ -3009,6 +3009,11 @@ JSONTEST_FIXTURE_LOCAL(StreamWriterTest, indentationEmptyWithLineComments) {
   block.append(1);
   block[0].setComment(Json::String("/* c */"), Json::commentBefore);
   JSONTEST_ASSERT_STRING_EQUAL("[/* c */1]", Json::writeString(b, block));
+
+  Json::Value tricky(Json::arrayValue);
+  tricky.append(1);
+  tricky[0].setComment(Json::String("// note */"), Json::commentBefore);
+  JSONTEST_ASSERT_STRING_EQUAL("[// note */\n1]", Json::writeString(b, tricky));
 }
 
 JSONTEST_FIXTURE_LOCAL(StreamWriterTest, writeZeroes) {

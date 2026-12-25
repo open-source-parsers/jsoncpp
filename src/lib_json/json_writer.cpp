@@ -215,9 +215,8 @@ static const char hex2[] = "000102030405060708090a0b0c0d0e0f"
                            "e0e1e2e3e4e5e6e7e8e9eaebecedeeef"
                            "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff";
 
-static bool endsWithLineComment(const String& comment) {
-  return comment.size() < 2 ||
-         comment.compare(comment.size() - 2, 2, "*/") != 0;
+static bool isLineComment(const String& comment) {
+  return comment.size() >= 2 && comment.compare(0, 2, "//") == 0;
 }
 
 static String toHex16Bit(unsigned int x) {
@@ -1100,7 +1099,7 @@ void BuiltStyledStreamWriter::writeCommentBeforeValue(Value const& root) {
       *sout_ << indentString_;
     ++iter;
   }
-  if (indentation_.empty() && endsWithLineComment(comment))
+  if (indentation_.empty() && isLineComment(comment))
     *sout_ << '\n';
   indented_ = false;
 }
@@ -1112,7 +1111,7 @@ void BuiltStyledStreamWriter::writeCommentAfterValueOnSameLine(
   if (root.hasComment(commentAfterOnSameLine)) {
     const String comment = root.getComment(commentAfterOnSameLine);
     *sout_ << " " + comment;
-    if (indentation_.empty() && endsWithLineComment(comment))
+    if (indentation_.empty() && isLineComment(comment))
       *sout_ << '\n';
   }
 
@@ -1120,7 +1119,7 @@ void BuiltStyledStreamWriter::writeCommentAfterValueOnSameLine(
     writeIndent();
     const String comment = root.getComment(commentAfter);
     *sout_ << comment;
-    if (indentation_.empty() && endsWithLineComment(comment))
+    if (indentation_.empty() && isLineComment(comment))
       *sout_ << '\n';
   }
 }
