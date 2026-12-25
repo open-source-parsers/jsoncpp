@@ -3080,30 +3080,30 @@ JSONTEST_FIXTURE_LOCAL(StreamWriterTest, invalidUtf8) {
 
   // 0xE0 announces a 3-byte sequence, but 'A'/'B' are not continuation bytes:
   // only the lead byte is replaced, the ASCII must be preserved.
-  Json::Value bad3(std::string("\xE0"
-                               "AB"));
+  Json::Value bad3(Json::String("\xE0"
+                                "AB"));
   JSONTEST_ASSERT_STRING_EQUAL("\"\\ufffdAB\"", Json::writeString(b, bad3));
 
   // 0xF0 announces a 4-byte sequence with no valid continuation bytes.
-  Json::Value bad4(std::string("\xF0"
-                               "XYZ"));
+  Json::Value bad4(Json::String("\xF0"
+                                "XYZ"));
   JSONTEST_ASSERT_STRING_EQUAL("\"\\ufffdXYZ\"", Json::writeString(b, bad4));
 
   // A valid continuation prefix cut short by a non-continuation byte is one
   // broken sequence: a single replacement, and the ASCII is preserved.
-  Json::Value prefix3(std::string("\xE2\x82"
-                                  "A"));
+  Json::Value prefix3(Json::String("\xE2\x82"
+                                   "A"));
   JSONTEST_ASSERT_STRING_EQUAL("\"\\ufffdA\"", Json::writeString(b, prefix3));
-  Json::Value prefix4(std::string("\xF0\x9F\x98"
-                                  "A"));
+  Json::Value prefix4(Json::String("\xF0\x9F\x98"
+                                   "A"));
   JSONTEST_ASSERT_STRING_EQUAL("\"\\ufffdA\"", Json::writeString(b, prefix4));
 
   // A 4-byte sequence that decodes past U+10FFFF is not a valid codepoint.
-  Json::Value over(std::string("\xF7\xBF\xBF\xBF"));
+  Json::Value over(Json::String("\xF7\xBF\xBF\xBF"));
   JSONTEST_ASSERT_STRING_EQUAL("\"\\ufffd\"", Json::writeString(b, over));
 
   // A valid multibyte sequence still round-trips unchanged.
-  Json::Value euro(std::string("\xE2\x82\xAC"));
+  Json::Value euro(Json::String("\xE2\x82\xAC"));
   JSONTEST_ASSERT_STRING_EQUAL("\"\\u20ac\"", Json::writeString(b, euro));
 }
 

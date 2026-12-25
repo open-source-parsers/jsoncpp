@@ -49,3 +49,21 @@ jobs:
           cmake --build build-consumer
           ctest --test-dir build-consumer --output-on-failure
         
+  cmake-secure-memory:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Build with secure memory
+        run: |
+          cmake -S . -B build-secure \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_STANDARD=11 \
+            -DJSONCPP_USE_SECURE_MEMORY=ON \
+            -DJSONCPP_WITH_POST_BUILD_UNITTEST=OFF
+          cmake --build build-secure --parallel 2
+      - name: Test with secure memory
+        run: ctest --test-dir build-secure --output-on-failure --no-tests=error
