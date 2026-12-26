@@ -2992,6 +2992,46 @@ JSONTEST_FIXTURE_LOCAL(StreamWriterTest, indentation) {
                   "{\n\t\"hello\" : \"world\"\n}");
 }
 
+JSONTEST_FIXTURE_LOCAL(StreamWriterTest, indentationEmptyWithLineComments) {
+  Json::StreamWriterBuilder b;
+  b.settings_["indentation"] = "";
+
+  Json::Value root(Json::arrayValue);
+  root.append(1);
+  root.append(2);
+  root[0].setComment(Json::String("// one"), Json::commentAfterOnSameLine);
+  root[1].setComment(Json::String("// two"), Json::commentBefore);
+  root.setComment(Json::String("// top"), Json::commentBefore);
+  JSONTEST_ASSERT_STRING_EQUAL("// top\n[1, // one\n// two\n2]",
+                               Json::writeString(b, root));
+
+  Json::Value block(Json::arrayValue);
+  block.append(1);
+  block[0].setComment(Json::String("/* c */"), Json::commentBefore);
+  JSONTEST_ASSERT_STRING_EQUAL("[/* c */1]", Json::writeString(b, block));
+
+  Json::Value tricky(Json::arrayValue);
+  tricky.append(1);
+  tricky[0].setComment(Json::String("// note */"), Json::commentBefore);
+  JSONTEST_ASSERT_STRING_EQUAL("[// note */\n1]", Json::writeString(b, tricky));
+
+  Json::Value combined(Json::arrayValue);
+  combined.append(1);
+  combined.append(2);
+  combined[0].setComment(Json::String("/* a */\n// b"), Json::commentBefore);
+  combined[1].setComment(Json::String("/* c */ // d"),
+                         Json::commentAfterOnSameLine);
+  JSONTEST_ASSERT_STRING_EQUAL("[/* a */\n// b\n1,2 /* c */ // d\n]",
+                               Json::writeString(b, combined));
+
+  Json::Value blockAfterLine(Json::arrayValue);
+  blockAfterLine.append(1);
+  blockAfterLine[0].setComment(Json::String("// a\n/* b */"),
+                               Json::commentBefore);
+  JSONTEST_ASSERT_STRING_EQUAL("[// a\n/* b */1]",
+                               Json::writeString(b, blockAfterLine));
+}
+
 JSONTEST_FIXTURE_LOCAL(StreamWriterTest, writeZeroes) {
   Json::String binary("hi", 3); // include trailing 0
   JSONTEST_ASSERT_EQUAL(3, binary.length());
