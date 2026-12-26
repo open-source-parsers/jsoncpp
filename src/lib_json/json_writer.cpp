@@ -215,8 +215,31 @@ static const char hex2[] = "000102030405060708090a0b0c0d0e0f"
                            "e0e1e2e3e4e5e6e7e8e9eaebecedeeef"
                            "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff";
 
-static bool isLineComment(const String& comment) {
-  return comment.size() >= 2 && comment.compare(0, 2, "//") == 0;
+static bool endsInsideLineComment(const String& comment) {
+  bool inBlock = false;
+  bool inLine = false;
+  for (size_t i = 0; i < comment.size(); ++i) {
+    const char c = comment[i];
+    const bool hasNext = i + 1 < comment.size();
+    if (inLine) {
+      if (c == '\n')
+        inLine = false;
+    } else if (inBlock) {
+      if (c == '*' && hasNext && comment[i + 1] == '/') {
+        inBlock = false;
+        ++i;
+      }
+    } else if (c == '/' && hasNext) {
+      if (comment[i + 1] == '/') {
+        inLine = true;
+        ++i;
+      } else if (comment[i + 1] == '*') {
+        inBlock = true;
+        ++i;
+      }
+    }
+  }
+  return inLine;
 }
 
 static String toHex16Bit(unsigned int x) {
@@ -1099,7 +1122,7 @@ void BuiltStyledStreamWriter::writeCommentBeforeValue(Value const& root) {
       *sout_ << indentString_;
     ++iter;
   }
-  if (indentation_.empty() && isLineComment(comment))
+  if (indentation_.empty() && endsInsideLineComment(comment))
     *sout_ << '\n';
   indented_ = false;
 }
@@ -1111,7 +1134,7 @@ void BuiltStyledStreamWriter::writeCommentAfterValueOnSameLine(
   if (root.hasComment(commentAfterOnSameLine)) {
     const String comment = root.getComment(commentAfterOnSameLine);
     *sout_ << " " + comment;
-    if (indentation_.empty() && isLineComment(comment))
+    if (indentation_.empty() && endsInsideLineComment(comment))
       *sout_ << '\n';
   }
 
@@ -1119,7 +1142,7 @@ void BuiltStyledStreamWriter::writeCommentAfterValueOnSameLine(
     writeIndent();
     const String comment = root.getComment(commentAfter);
     *sout_ << comment;
-    if (indentation_.empty() && isLineComment(comment))
+    if (indentation_.empty() && endsInsideLineComment(comment))
       *sout_ << '\n';
   }
 }
