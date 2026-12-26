@@ -4271,7 +4271,7 @@ struct CharReaderAllowDropNullTest : JsonTest::TestCase {
   Value emptyArray = Value{Json::arrayValue};
 
   ValueCheck checkEq(const Value& v) {
-    return [=](const Value& root) { JSONTEST_ASSERT_EQUAL(root, v); };
+    return [this, v](const Value& root) { JSONTEST_ASSERT_EQUAL(root, v); };
   }
 
   static ValueCheck objGetAnd(Json::String idx, ValueCheck f) {
