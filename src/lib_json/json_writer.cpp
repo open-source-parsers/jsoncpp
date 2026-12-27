@@ -1033,7 +1033,7 @@ bool BuiltStyledStreamWriter::isMultilineArray(Value const& value) {
     addChildValues_ = true;
     ArrayIndex lineLength = 4 + (size - 1) * 2; // '[ ' + ', '*n + ' ]'
     for (ArrayIndex index = 0; index < size; ++index) {
-      if (hasCommentForValue(value[index])) {
+      if (cs_ != CommentStyle::None && hasCommentForValue(value[index])) {
         isMultiLine = true;
       }
       writeValue(value[index]);

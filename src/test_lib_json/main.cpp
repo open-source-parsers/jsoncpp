@@ -2952,6 +2952,9 @@ JSONTEST_FIXTURE_LOCAL(StreamWriterTest, multiLineArray) {
       root[i] = i;
     const Json::String result = Json::writeString(wb, root);
     JSONTEST_ASSERT_STRING_EQUAL(expected, result);
+
+    root[0].setComment(Json::String("// first"), Json::commentBefore);
+    JSONTEST_ASSERT_STRING_EQUAL(expected, Json::writeString(wb, root));
   }
 }
 
