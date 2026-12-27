@@ -495,9 +495,9 @@ Value::Value(bool value) {
   value_.bool_ = value;
 }
 
-Value::Value(const Value& other) {
+Value::Value(const Value& other)
+    : comments_(other.comments_), start_(other.start_), limit_(other.limit_) {
   dupPayload(other);
-  dupMeta(other);
 }
 
 Value::Value(Value&& other) noexcept {
@@ -526,8 +526,10 @@ void Value::swapPayload(Value& other) {
 }
 
 void Value::copyPayload(const Value& other) {
-  releasePayload();
-  dupPayload(other);
+  // Copy first: dupPayload() can throw, and other can be a part of *this.
+  Value copy;
+  copy.dupPayload(other);
+  swapPayload(copy);
 }
 
 void Value::swap(Value& other) {
