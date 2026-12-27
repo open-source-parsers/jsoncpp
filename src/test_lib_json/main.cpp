@@ -2148,6 +2148,19 @@ JSONTEST_FIXTURE_LOCAL(ValueTest, WideString) {
   JSONTEST_ASSERT_STRING_EQUAL(root["abc"].asString(), uni);
 }
 
+JSONTEST_FIXTURE_LOCAL(ValueTest, copyPayloadFromPartOfItself) {
+  Json::Value val;
+  val["child"]["name"] = "a string that is long enough for the heap";
+  val["child"]["list"][0] = 1;
+  const Json::Value child = val["child"];
+
+  val.copyPayload(val["child"]);
+  JSONTEST_ASSERT_EQUAL(child, val);
+
+  val.copyPayload(val);
+  JSONTEST_ASSERT_EQUAL(child, val);
+}
+
 JSONTEST_FIXTURE_LOCAL(ValueTest, CommentBefore) {
   Json::Value val; // fill val
   val.setComment(Json::String("// this comment should appear before"),
