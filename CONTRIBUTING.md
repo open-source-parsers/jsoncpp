@@ -11,7 +11,7 @@ An example of a common Meson/Ninja environment is described next.
 Thanks to David Seifert (@SoapGentoo), we (the maintainers) now use
 [meson](http://mesonbuild.com/) and [ninja](https://ninja-build.org/) to build
 for debugging, as well as for continuous integration (see
-[`./.travis_scripts/meson_builder.sh`](./.travis_scripts/meson_builder.sh) ). Other systems may work, but minor
+[the Meson workflow](.github/workflows/meson.yml)). Other systems may work, but minor
 things like version strings might break.
 
 First, install both meson (which requires Python3) and ninja.
@@ -25,16 +25,15 @@ Then,
     #BUILD_TYPE=release
     LIB_TYPE=shared
     #LIB_TYPE=static
-    meson --buildtype ${BUILD_TYPE} --default-library ${LIB_TYPE} . build-${LIB_TYPE}
+    meson setup --buildtype ${BUILD_TYPE} --default-library ${LIB_TYPE} build-${LIB_TYPE}
     ninja -v -C build-${LIB_TYPE}
 
-    ninja -C build-static/ test
+    ninja -C build-${LIB_TYPE} test
 
     # Or
-    #cd build-${LIB_TYPE}
-    #meson test --no-rebuild --print-errorlogs
+    # meson test -C build-${LIB_TYPE} --no-rebuild --print-errorlogs
 
-    sudo ninja install
+    sudo ninja -C build-${LIB_TYPE} install
 ```
 
 ## Building and testing with other build systems
