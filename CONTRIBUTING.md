@@ -31,8 +31,7 @@ Then,
     ninja -C build-${LIB_TYPE} test
 
     # Or
-    #cd build-${LIB_TYPE}
-    #meson test --no-rebuild --print-errorlogs
+    # meson test -C build-${LIB_TYPE} --no-rebuild --print-errorlogs
 
     sudo ninja -C build-${LIB_TYPE} install
 ```
