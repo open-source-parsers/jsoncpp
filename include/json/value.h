@@ -446,6 +446,16 @@ public:
   template <typename T> T as() const JSONCPP_TEMPLATE_DELETE;
   template <typename T> bool is() const JSONCPP_TEMPLATE_DELETE;
 
+  /// Returns whether this value can be converted to `other`.
+  ///
+  /// For `intValue` and `uintValue`, the targets are `Json::Int` and
+  /// `Json::UInt`, respectively. Unlike isInt() and isUInt(), the conversion
+  /// checks also accept null, booleans and in-range fractional numbers.
+  ///
+  /// With `JSON_HAS_INT64`, use isInt64() or isUInt64() to check for integral
+  /// numbers in the corresponding 64-bit range. For example, an integer above
+  /// `Json::Value::maxInt` can pass isInt64() even when
+  /// `isConvertibleTo(intValue)` returns false.
   bool isConvertibleTo(ValueType other) const;
 
   /// Number of values in array or object
