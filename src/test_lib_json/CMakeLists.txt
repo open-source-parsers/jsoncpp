@@ -17,13 +17,18 @@ if(BUILD_SHARED_LIBS)
     else()
         add_definitions( -DJSON_DLL )
     endif()
-    target_link_libraries(jsoncpp_test jsoncpp_lib)
-elseif(BUILD_OBJECT_LIBS AND NOT BUILD_STATIC_LIBS)
+endif()
+
+if(JSONCPP_LIBRARY_IS_OBJECT)
     # Linking to an object target directly requires CMake 3.12.
-    target_sources(jsoncpp_test PRIVATE $<TARGET_OBJECTS:jsoncpp_object>)
+    if(CMAKE_VERSION VERSION_LESS 3.12.0)
+        message(FATAL_ERROR
+            "Building JsonCpp as an object library requires CMake 3.12 or newer")
+    endif()
+    target_sources(jsoncpp_test PRIVATE $<TARGET_OBJECTS:${JSONCPP_LIBRARY_TARGET}>)
     target_compile_features(jsoncpp_test PRIVATE cxx_std_11)
 else()
-    target_link_libraries(jsoncpp_test jsoncpp_static)
+    target_link_libraries(jsoncpp_test ${JSONCPP_LIBRARY_TARGET})
 endif()
 
 # another way to solve issue #90
@@ -75,11 +80,7 @@ if(JSONCPP_WITH_FUZZING)
         fuzz.cpp
         fuzz.h
     )
-    if(BUILD_SHARED_LIBS)
-        target_link_libraries(jsoncpp_fuzzer jsoncpp_lib)
-    elseif(BUILD_STATIC_LIBS)
-        target_link_libraries(jsoncpp_fuzzer jsoncpp_static)
-    else()
+    if(JSONCPP_LIBRARY_IS_OBJECT)
         # Linking to an object library via target_link_libraries needs
         # CMake 3.12 or newer.
         if(CMAKE_VERSION VERSION_LESS 3.12.0)
@@ -87,8 +88,8 @@ if(JSONCPP_WITH_FUZZING)
                 "JSONCPP_WITH_FUZZING with object libraries only requires "
                 "CMake 3.12 or newer")
         endif()
-        target_link_libraries(jsoncpp_fuzzer jsoncpp_object)
     endif()
+    target_link_libraries(jsoncpp_fuzzer ${JSONCPP_LIBRARY_TARGET})
     set_target_properties(jsoncpp_fuzzer PROPERTIES
         LINK_FLAGS "${JSONCPP_FUZZ_ENGINE}"
     )

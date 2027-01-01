@@ -19,13 +19,18 @@ if(BUILD_SHARED_LIBS)
     else()
         add_definitions(-DJSON_DLL)
     endif()
-    target_link_libraries(jsontestrunner_exe jsoncpp_lib)
-elseif(BUILD_OBJECT_LIBS AND NOT BUILD_STATIC_LIBS)
+endif()
+
+if(JSONCPP_LIBRARY_IS_OBJECT)
     # Linking to an object target directly requires CMake 3.12.
-    target_sources(jsontestrunner_exe PRIVATE $<TARGET_OBJECTS:jsoncpp_object>)
+    if(CMAKE_VERSION VERSION_LESS 3.12.0)
+        message(FATAL_ERROR
+            "Building JsonCpp as an object library requires CMake 3.12 or newer")
+    endif()
+    target_sources(jsontestrunner_exe PRIVATE $<TARGET_OBJECTS:${JSONCPP_LIBRARY_TARGET}>)
     target_compile_features(jsontestrunner_exe PRIVATE cxx_std_11)
 else()
-    target_link_libraries(jsontestrunner_exe jsoncpp_static)
+    target_link_libraries(jsontestrunner_exe ${JSONCPP_LIBRARY_TARGET})
 endif()
 
 set_target_properties(jsontestrunner_exe PROPERTIES OUTPUT_NAME jsontestrunner_exe)
