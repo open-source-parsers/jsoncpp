@@ -14,6 +14,7 @@
 #include "jsontest.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 #include <iomanip>
@@ -23,6 +24,7 @@
 #include <json/json.h>
 #include <limits>
 #include <memory>
+#include <new>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -4934,6 +4936,66 @@ JSONTEST_FIXTURE_LOCAL(MemberTemplateIs, BehavesSameAsNamedIs) {
     JSONTEST_ASSERT_EQUAL(j.is<Json::String>(), j.isString());
   }
 }
+
+// A Windows DLL does not use the operator delete replaced here.
+#if JSONCPP_USE_SECURE_MEMORY && !(defined(_WIN32) && defined(JSON_DLL))
+struct WatchedBlock {
+  const void* ptr;
+  size_t size;
+  bool released;
+  bool wiped;
+};
+static WatchedBlock watchedBlocks[2];
+
+void* operator new(size_t size) {
+  void* ptr = std::malloc(size ? size : 1);
+  if (!ptr)
+    throw std::bad_alloc();
+  return ptr;
+}
+
+void operator delete(void* ptr) noexcept {
+  for (WatchedBlock& block : watchedBlocks) {
+    if (!ptr || ptr != block.ptr)
+      continue;
+    const auto* bytes = static_cast<const volatile unsigned char*>(ptr);
+    block.wiped = std::all_of(bytes, bytes + block.size,
+                              [](unsigned char byte) { return byte == 0; });
+    block.released = true;
+    block.ptr = nullptr;
+  }
+  std::free(ptr);
+}
+
+#if defined(__cpp_sized_deallocation)
+void operator delete(void* ptr, size_t) noexcept { ::operator delete(ptr); }
+#endif
+
+struct SecureMemoryTest : JsonTest::TestCase {};
+
+JSONTEST_FIXTURE_LOCAL(SecureMemoryTest, wipesStringsAndKeysOnRelease) {
+  {
+    Json::Value root;
+    root["secret key"] = "secret value";
+
+    const char* begin;
+    const char* end;
+    JSONTEST_ASSERT(root["secret key"].getString(&begin, &end));
+    // String values are stored behind their length.
+    watchedBlocks[0] = {begin - sizeof(unsigned),
+                        sizeof(unsigned) + static_cast<size_t>(end - begin) + 1,
+                        false, false};
+
+    begin = root.begin().memberName(&end);
+    watchedBlocks[1] = {begin, static_cast<size_t>(end - begin) + 1, false,
+                        false};
+  }
+  for (const WatchedBlock& block : watchedBlocks) {
+    JSONTEST_ASSERT(block.released);
+    JSONTEST_ASSERT(block.wiped);
+  }
+}
+#endif
 
 class VersionTest : public JsonTest::TestCase {};
 

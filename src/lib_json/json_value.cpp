@@ -120,6 +120,19 @@ static inline bool InRange(double d, T min, U max) {
 }
 #endif // if !defined(JSON_USE_INT64_DOUBLE_CONVERSION)
 
+/** Allocate the buffer of a duplicated string value or object key.
+ *
+ * With JSONCPP_USE_SECURE_MEMORY the buffer comes from SecureAllocator, which
+ * wipes it on release in a way the compiler does not optimize out.
+ */
+static inline char* allocateStringBuffer(size_t size) {
+#if JSONCPP_USE_SECURE_MEMORY
+  return SecureAllocator<char>().allocate(size);
+#else
+  return static_cast<char*>(malloc(size));
+#endif
+}
+
 /** Duplicates the specified string value.
  * @param value Pointer to the string to duplicate. Must be zero-terminated if
  *              length is "unknown".
@@ -128,12 +141,12 @@ static inline bool InRange(double d, T min, U max) {
  * @return Pointer on the duplicate instance of string.
  */
 static inline char* duplicateStringValue(const char* value, size_t length) {
-  // Avoid an integer overflow in the call to malloc below by limiting length
+  // Avoid an integer overflow in the allocation below by limiting length
   // to a sane value.
   if (length >= static_cast<size_t>(Value::maxInt))
     length = Value::maxInt - 1;
 
-  auto newString = static_cast<char*>(malloc(length + 1));
+  char* newString = allocateStringBuffer(length + 1);
   if (newString == nullptr) {
     throwRuntimeError("in Json::Value::duplicateStringValue(): "
                       "Failed to allocate string value buffer");
@@ -147,14 +160,14 @@ static inline char* duplicateStringValue(const char* value, size_t length) {
  */
 static inline char* duplicateAndPrefixStringValue(const char* value,
                                                   unsigned int length) {
-  // Avoid an integer overflow in the call to malloc below by limiting length
+  // Avoid an integer overflow in the allocation below by limiting length
   // to a sane value.
   JSON_ASSERT_MESSAGE(length <= static_cast<unsigned>(Value::maxInt) -
                                     sizeof(unsigned) - 1U,
                       "in Json::Value::duplicateAndPrefixStringValue(): "
                       "length too big for prefixing");
   size_t actualLength = sizeof(length) + length + 1;
-  auto newString = static_cast<char*>(malloc(actualLength));
+  char* newString = allocateStringBuffer(actualLength);
   if (newString == nullptr) {
     throwRuntimeError("in Json::Value::duplicateAndPrefixStringValue(): "
                       "Failed to allocate string value buffer");
@@ -184,14 +197,12 @@ static inline void releasePrefixedStringValue(char* value) {
   char const* valueDecoded;
   decodePrefixedString(true, value, &length, &valueDecoded);
   size_t const size = sizeof(unsigned) + length + 1U;
-  memset(value, 0, size);
-  free(value);
+  SecureAllocator<char>().deallocate(value, size);
 }
 static inline void releaseStringValue(char* value, unsigned length) {
   // length==0 => we allocated the strings memory
   size_t size = (length == 0) ? strlen(value) : length;
-  memset(value, 0, size);
-  free(value);
+  SecureAllocator<char>().deallocate(value, size);
 }
 #else  // !JSONCPP_USE_SECURE_MEMORY
 static inline void releasePrefixedStringValue(char* value) { free(value); }
